@@ -110,7 +110,7 @@ class OrdersRepository {
         'payload': payload,
         'predecessor': ?predecessor,
         'created_at': createdAt,
-        if (printPlan != null) 'local_print_plan': printPlan,
+        'local_print_plan': ?printPlan,
         'estimated_total': cart.grandTotal,
         'display_items': cart.lines.map((line) => {
           'item_code': line.item.itemCode,

@@ -89,7 +89,9 @@ class LocalPrintService {
       {required String waiter, required String createdAt}) {
     if (!config.enabled || cart.roomChargeItemCode != null ||
         cart.lines.any((l) => l.item.itemGroup.trim().toLowerCase() == 'room charges' ||
-            (l.item.kitchenCounter ?? '').trim().isEmpty)) return null;
+            (l.item.kitchenCounter ?? '').trim().isEmpty)) {
+      return null;
+    }
     final groups = <String, List<Map<String, dynamic>>>{};
     for (final line in cart.lines) {
       final counter = line.item.kitchenCounter!.trim();
