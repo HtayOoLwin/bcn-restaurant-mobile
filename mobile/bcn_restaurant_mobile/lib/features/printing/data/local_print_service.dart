@@ -89,28 +89,32 @@ class LocalPrintService {
       {required String waiter, required String createdAt}) {
     if (!config.enabled || cart.roomChargeItemCode != null ||
         cart.lines.any((l) => l.item.itemGroup.trim().toLowerCase() == 'room charges' ||
-            (l.item.kitchenCounter ?? '').trim().isEmpty)) {
+            (l.item.kitchenCounter ?? '').trim().isEmpty ||
+            (l.item.printerName ?? '').trim().isEmpty)) {
       return null;
     }
     final groups = <String, List<Map<String, dynamic>>>{};
     for (final line in cart.lines) {
       final counter = line.item.kitchenCounter!.trim();
-      (groups[counter] ??= []).add({
+      final printer = line.item.printerName!.trim();
+      (groups[printer] ??= []).add({
+        'kitchen_counter': counter,
         'item_code': line.item.itemCode, 'item_name': line.item.itemName,
         'qty': line.qty, 'uom': line.item.uom, 'foc': line.foc ? 1 : 0,
         'parcel': line.parcel ? 1 : 0, 'kitchen_note': line.kitchenNote,
       });
     }
-    final counters = groups.keys.toList()..sort();
+    final printers = groups.keys.toList()..sort();
     return {
+      'routing_version': 3,
       'url': LocalPrintConfig.validateUrl(config.url),
       'jobs': [
-        for (var i = 0; i < counters.length; i++) {
+        for (var i = 0; i < printers.length; i++) {
           'request_id': 'offline-kitchen:${cart.clientOrderId}:$i',
-          'print_type': 'kitchen_order', 'printer_name': counters[i],
+          'print_type': 'kitchen_order', 'printer_name': printers[i],
           'table_number': cart.customer, 'sales_order': cart.clientOrderId,
           'waiter_name': waiter, 'order_datetime': createdAt,
-          'items': groups[counters[i]], 'order_note': cart.remarks,
+          'items': groups[printers[i]], 'order_note': cart.remarks,
         },
       ],
     };

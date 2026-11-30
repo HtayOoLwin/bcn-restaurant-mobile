@@ -48,7 +48,7 @@ class OfflineSyncController extends Notifier<OfflineSyncState> {
       if (records.isEmpty) return;
       final ping = _message(await api.postMethod('bcn_sync_offline_order',
         data: {'action': 'ping'}));
-      if (ping['ready'] != true || !([1, 2].contains(ping['backend_version']))) {
+      if (ping['ready'] != true || !([1, 2, 3].contains(ping['backend_version']))) {
         throw StateError('Offline Sync API is not ready.');
       }
 
@@ -84,14 +84,19 @@ class OfflineSyncController extends Notifier<OfflineSyncState> {
 
           final plan = (jsonDecode(record.raw) as Map)['local_print_plan'];
           if (plan is Map) {
-            if (ping['backend_version'] != 2) {
-              throw StateError('Deploy offline order API v2 before syncing local prints.');
+            final newRouting = plan['routing_version'] == 3;
+            if (newRouting && ping['backend_version'] != 3) {
+              throw StateError('Deploy offline order API v3 before syncing local prints.');
+            }
+            if (!newRouting && ![2, 3].contains(ping['backend_version'])) {
+              throw StateError('Deploy offline order API v2 or v3 before syncing legacy local prints.');
             }
             if (status['found'] == false) {
               await ref.read(localPrintProvider).requirePrinted(plan);
             }
             // Match every frozen printed row to its original order row.
             final counters = <String, String>{};
+            final printers = <String, String>{};
             String itemKey(Map row) => jsonEncode([
               row['item_code'], row['uom'], row['foc'] ?? 0,
               row['parcel'] ?? 0, row['kitchen_note'] ?? '', row['qty'],
@@ -100,14 +105,25 @@ class OfflineSyncController extends Notifier<OfflineSyncState> {
               for (final row in job['items'] as List) {
                 final key = itemKey(row as Map);
                 if (counters.containsKey(key)) throw StateError('Duplicate local print row.');
-                counters[key] = job['printer_name'].toString();
+                final printer = job['printer_name'].toString();
+                final counter = newRouting ? (row['kitchen_counter']?.toString() ?? '') : printer;
+                if (printer.isEmpty || counter.isEmpty) {
+                  throw StateError('Missing frozen printer routing.');
+                }
+                counters[key] = counter;
+                printers[key] = printer;
               }
             }
             final items = jsonDecode(record.payload['items'] as String) as List;
             for (final item in items) {
-              final counter = counters.remove(itemKey(item as Map));
+              final key = itemKey(item as Map);
+              final counter = counters.remove(key);
+              final printer = printers.remove(key);
               if (counter == null) throw StateError('Local print plan does not match order items.');
               item['offline_printed_counter'] = counter;
+              if (newRouting) {
+                item['offline_printed_printer'] = printer;
+              }
             }
             if (counters.isNotEmpty) throw StateError('Extra rows in local print plan.');
             record.payload['items'] = jsonEncode(items);

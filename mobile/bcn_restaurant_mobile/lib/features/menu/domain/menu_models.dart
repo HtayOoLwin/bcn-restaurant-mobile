@@ -27,6 +27,7 @@ class MenuItemModel {
     required this.isStockItem,
     this.image,
     this.kitchenCounter,
+    this.printerName,
     this.uoms = const [],
   });
 
@@ -41,6 +42,7 @@ class MenuItemModel {
       isStockItem: json['is_stock_item'] == true,
       image: json['image']?.toString(),
       kitchenCounter: json['kitchen_counter']?.toString(),
+      printerName: json['printer_name']?.toString(),
       uoms: (json['uoms'] as List? ?? const [])
           .map((value) => MenuUomOption.fromJson(Map<String, dynamic>.from(value as Map)))
           .toList(),
@@ -56,6 +58,7 @@ class MenuItemModel {
   final bool isStockItem;
   final String? image;
   final String? kitchenCounter;
+  final String? printerName;
   final List<MenuUomOption> uoms;
 
   List<MenuUomOption> get availableUoms => uoms.isEmpty
@@ -72,6 +75,7 @@ class MenuItemModel {
     isStockItem: isStockItem,
     image: image,
     kitchenCounter: kitchenCounter,
+    printerName: printerName,
     uoms: uoms,
   );
 }

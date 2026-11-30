@@ -1,11 +1,16 @@
-# Windows offline kitchen printing
+# Windows offline kitchen printing — routing v3
 
-Test site only until validated. Deploy server_scripts/mobile/menu.py as bcn_mobile_menu and server_scripts/mobile/sync_offline_order.py as bcn_sync_offline_order (ping version 2). Guest off. Verify Item.custom_kitchen_counter and Sales Order Item.custom_printed_qty; confirm live cloud polling uses qty minus printed qty.
+Deploy to a test site first. Replace the full API scripts:
+- server_scripts/mobile/menu.py -> bcn_mobile_menu
+- server_scripts/mobile/sync_offline_order.py -> bcn_sync_offline_order (ping backend_version 3)
+Keep Allow Guest off. The menu retains waiter/admin/manager role checks. Company is taken from POS Profile DMT. Prices use Standard Selling, selling=1, nonnegative rates.
 
-Login online, refresh menu, open Settings > Local Printer Settings. URL http://127.0.0.1:8080 on same PC, private LAN IP on another PC. Enter token, Test Connection, enable and Save. Counter names must match saved printer names. Settings are secure session-scoped; do not log out with pending orders.
+Routing is Item.item_group -> Item Group.custom_oc_counter -> Kitchen Counter.custom_printer_name. The counter requires a configured IP or Bluetooth MAC, consistent with the existing cloud polling API. No Item-level kitchen counter is required. Sales Order Item.custom_kitchen_counter and custom_printed_qty remain required. Printer name must match a saved worker printer. Different counters can share a printer; each frozen line retains its own counter.
 
-Offline order is saved first with frozen print payloads. Pending is not printed. Offline Orders > Retry / Check Local Print resubmits identical IDs to the same worker. Unknown requires manual review. Missing counter mapping or disabled settings means no local print and normal cloud printing after sync.
+Update the Windows app, refresh menu online, confirm printer_name and kitchen_counter are present, and save Local Printer Settings. URL http://127.0.0.1:8080 for same PC; private LAN IP for a different PC. Do not log out or change the worker while orders are pending.
 
-Reconnect; sync requires all planned jobs Printed. API v2 increments printed quantity on matched rows (only new quantities); checks current counter and includes printed flags in duplicate receipt payload. Existing receipts without print flags are compatible with v2. An old v1 app refuses v2 and must be updated. Client print evidence is an authorized waiter operational claim, not cryptographic attestation. Printed means transport write, not physical paper confirmation. Do not change worker or clear its ledger until pending orders resolve.
+New plans use routing_version 3; a missing mapping prevents local printing of the whole order. Saved legacy plans remain unchanged for retry and sync. New plans require backend v3. Legacy v2 payloads remain compatible, but an uncommitted legacy print is accepted only if its counter is also the actual current printer name. Existing receipts are checked against their original payload.
 
-Test mixed counters, UOM, FOC, parcel, duplicate retry, printer down, Unknown, changed counter, lost sync response and cloud poll after sync. Cashier offline receipts, shared multi-device state, session expiry recovery, automatic print retry and automated Unknown resolution are not implemented. Android offline policy unchanged.
+Offline order is stored before print. Offline Orders > Retry / Check Local Print resends identical payloads to the original worker. Unknown needs manual review. ERPNext sync checks Printed status for every local job, then validates counter and printer against current configuration. Client evidence is an authorized waiter claim, not cryptographic attestation. Printed is transport success, not physical paper confirmation.
+
+Online polling still uses qty minus custom_printed_qty. Test new order, existing order additions, mixed counters, shared printer, UOM, FOC, parcel, missing mapping, printer failure, retry, changed routing, and reconnect without duplicate print. The existing online ACK API remains unchanged by this commit; unique ACK identity, replay prevention, concurrent cloud worker claiming, offline cashier receipts and multi-device state are not solved here. Do not use production until validated.

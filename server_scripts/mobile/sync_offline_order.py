@@ -3,7 +3,7 @@
 # Based on create_order.py; requires BCN Offline Order Sync DocType.
 # Do not add intermediate commits: Sales Order and receipt must be atomic.
 
-COMPANY = "Doh Myot Taw BBQ & Restaurant"
+COMPANY = "Doh Myoh Taw BBQ & Restaurant"
 POS_PROFILE = "DMT"
 PRICE_LIST = "Standard Selling"
 CURRENCY = "MMK"
@@ -51,7 +51,7 @@ if action not in ("ping", "status", "submit"):
     frappe.throw("Unsupported action.")
 
 if action == "ping":
-    frappe.response["message"] = {"ready": True, "backend_version": 2}
+    frappe.response["message"] = {"ready": True, "backend_version": 3}
 else:
     client_order_id = (frappe.form_dict.get("client_order_id") or "").strip()
     if not client_order_id or len(client_order_id) > 140:
@@ -245,12 +245,26 @@ else:
                     ):
                         frappe.throw("Only one Room Charge Item is permitted per Sales Order")
                     qty = 1.0  # provisional: Request for Bill calculates duration
-                kitchen_counter = "" if is_room_charge else (item.get("custom_kitchen_counter") or "").strip()
-                # The client reports a completed local transport write. Treat
-                # this as an authorized waiter claim, not a hardware attestation.
+                kitchen_counter = (frappe.db.get_value("Item Group", item.item_group, "custom_oc_counter") or "").strip()
+                # Keep the offline route aligned with cloud polling. A client
+                # claim is not hardware attestation.
                 printed_counter = (payload.get("offline_printed_counter") or "").strip()
-                if printed_counter and printed_counter != kitchen_counter:
-                    frappe.throw("SYNC CONFLICT: printed counter no longer matches Item " + item_code)
+                printed_printer = (payload.get("offline_printed_printer") or "").strip()
+                if printed_printer and not printed_counter:
+                    frappe.throw("SYNC CONFLICT: printed counter missing for " + item_code)
+                if printed_counter:
+                    if printed_counter != kitchen_counter:
+                        frappe.throw("SYNC CONFLICT: printed counter no longer matches Item " + item_code)
+                    config = frappe.db.get_value(
+                        "Kitchen Counter", kitchen_counter,
+                        ["custom_printer_name", "custom_printer_ip", "custom_bluetooth_mac_address"],
+                        as_dict=True,
+                    )
+                    actual_printer = (config.custom_printer_name or "").strip() if config else ""
+                    has_transport = bool(config and ((config.custom_printer_ip or "").strip() or (config.custom_bluetooth_mac_address or "").strip()))
+                    # Older plans used the counter name as printer name.
+                    if not actual_printer or not has_transport or actual_printer != (printed_printer or printed_counter):
+                        frappe.throw("SYNC CONFLICT: printed printer no longer matches Item " + item_code)
                 printed_increment = qty if printed_counter else 0
                 uom = "Hour" if is_room_charge else (requested_uom or item.stock_uom)
 
@@ -267,7 +281,7 @@ else:
 
                 price_rows = frappe.get_all(
                     "Item Price",
-                    filters={"price_list": PRICE_LIST, "item_code": item_code},
+                    filters={"price_list": PRICE_LIST, "item_code": item_code, "selling": 1},
                     fields=["price_list_rate", "uom"],
                     order_by="modified desc",
                     limit_page_length=100,
@@ -275,8 +289,9 @@ else:
                 rate = None
                 for price in price_rows:
                     price_uom = (price.uom or item.stock_uom).strip()
-                    if price_uom == uom:
-                        rate = frappe.utils.flt(price.price_list_rate)
+                    candidate_rate = frappe.utils.flt(price.price_list_rate)
+                    if price_uom == uom and candidate_rate >= 0:
+                        rate = candidate_rate
                         break
                 if rate is None:
                     frappe.throw("No " + PRICE_LIST + " Item Price for " + item_code + " / " + uom)
@@ -429,6 +444,10 @@ else:
                 sales_order.custom_check_in = sales_order.creation or frappe.utils.now_datetime()
             sales_order.flags.ignore_permissions = True
 
+            expected_printed_quantities = []
+            for order_line in sales_order.items:
+                expected_printed_quantities.append(frappe.utils.flt(order_line.get("custom_printed_qty")))
+
             try:
                 if is_new_order:
                     sales_order.insert(ignore_permissions=True)
@@ -444,7 +463,9 @@ else:
                 fields=["name", "item_code", "custom_foc", "custom_parcel", "custom_printed_qty"],
                 limit_page_length=500,
             )
-            for order_line in sales_order.items:
+            if len(sales_order.items) != len(expected_printed_quantities):
+                frappe.throw("Sales Order items changed during save.")
+            for row_index, order_line in enumerate(sales_order.items):
                 found = False
                 for saved_line in saved_rows:
                     if saved_line.name == order_line.name:
@@ -453,7 +474,7 @@ else:
                             frappe.throw("FOC checkbox not saved for " + order_line.item_code)
                         if bool(saved_line.custom_parcel) != bool(order_line.get("custom_parcel")):
                             frappe.throw("Parcel checkbox not saved for " + order_line.item_code)
-                        if abs(frappe.utils.flt(saved_line.custom_printed_qty) - frappe.utils.flt(order_line.get("custom_printed_qty"))) > 0.000001:
+                        if abs(frappe.utils.flt(saved_line.custom_printed_qty) - expected_printed_quantities[row_index]) > 0.000001:
                             frappe.throw("Printed quantity not saved for " + order_line.item_code)
                         break
                 if not found:
