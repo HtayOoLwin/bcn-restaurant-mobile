@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/formatters/amount_format.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../data/offline_sync_service.dart';
+import '../../printing/data/local_print_service.dart';
 import '../../cart/presentation/cart_screen.dart';
 import '../../waiter/presentation/waiter_tables_screen.dart';
 import '../../waiter_progress/presentation/waiter_ready_screen.dart';
@@ -24,6 +25,19 @@ class OfflineOrdersScreen extends ConsumerStatefulWidget {
 
 class _OfflineOrdersScreenState extends ConsumerState<OfflineOrdersScreen> {
   String? selected;
+  bool printing = false;
+  String printMessage = '';
+  Future<void> _retryPrint(Map plan) async {
+    setState(() { printing = true; printMessage = ''; });
+    try {
+      final result = await ref.read(localPrintProvider).dispatch(plan);
+      if (mounted) setState(() => printMessage = result);
+    } catch (error) {
+      if (mounted) setState(() => printMessage = error.toString());
+    } finally {
+      if (mounted) setState(() => printing = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -44,7 +58,7 @@ class _OfflineOrdersScreenState extends ConsumerState<OfflineOrdersScreen> {
         title: const Text('Offline Orders'),
         actions: [
           TextButton.icon(
-            onPressed: sync.running || (records.asData?.value.isEmpty ?? true)
+            onPressed: printing || sync.running || (records.asData?.value.isEmpty ?? true)
                 ? null : () async { await ref.read(offlineSyncProvider.notifier).sync(); },
             icon: const Icon(Icons.sync),
             label: Text(sync.running ? 'Syncing…' : 'Sync Now'),
@@ -64,6 +78,7 @@ class _OfflineOrdersScreenState extends ConsumerState<OfflineOrdersScreen> {
                 : 'No pending offline orders'));
           }
           final order = orders.firstWhere((o) => o.id == selected, orElse: () => orders.first);
+          final plan = order.valid ? (jsonDecode(records[order.id]!) as Map)['local_print_plan'] : null;
           return Padding(
             padding: const EdgeInsets.all(12),
             child: Column(
@@ -72,7 +87,7 @@ class _OfflineOrdersScreenState extends ConsumerState<OfflineOrdersScreen> {
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(color: const Color(0xFFFCE7E8), borderRadius: BorderRadius.circular(8)),
-                  child: Text('${orders.length} pending orders · Not sent to ERPNext or kitchen',
+                  child: Text('${orders.length} pending orders · ERPNext sync pending',
                     style: const TextStyle(color: Color(0xFFB4232D), fontWeight: FontWeight.w700)),
                 ),
                 const SizedBox(height: 10),
@@ -91,7 +106,7 @@ class _OfflineOrdersScreenState extends ConsumerState<OfflineOrdersScreen> {
                           title: Text(entry.customer, style: const TextStyle(fontWeight: FontWeight.w700)),
                           subtitle: Text(entry.dateLabel),
                           trailing: Text(entry.valid ? formatAmount(entry.total) : 'Unreadable'),
-                          onTap: () => setState(() => selected = entry.id),
+                          onTap: () => setState(() { selected = entry.id; printMessage = ''; }),
                         );
                       },
                     ),
@@ -146,7 +161,12 @@ class _OfflineOrdersScreenState extends ConsumerState<OfflineOrdersScreen> {
                               Text(formatAmount(order.total), style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF155484), fontSize: 18)),
                             ]),
                             const SizedBox(height: 8),
-                            const Text('Pending Sync · Printing not available yet', style: TextStyle(color: Color(0xFFB4232D), fontWeight: FontWeight.w700)),
+                            if (plan is Map) ...[
+                              OutlinedButton.icon(onPressed: printing || sync.running ? null : () => _retryPrint(plan),
+                                icon: const Icon(Icons.print), label: Text(printing ? 'Checking…' : 'Retry / Check Local Print')),
+                              if (printMessage.isNotEmpty) Text(printMessage),
+                              const Text('Sync requires confirmed local print status. Unknown needs manual review.'),
+                            ] else const Text('No local print plan. Kitchen print after ERPNext sync.'),
                           ],
                         ],
                       ),

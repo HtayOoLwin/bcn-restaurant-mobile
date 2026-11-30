@@ -51,7 +51,7 @@ if action not in ("ping", "status", "submit"):
     frappe.throw("Unsupported action.")
 
 if action == "ping":
-    frappe.response["message"] = {"ready": True, "backend_version": 1}
+    frappe.response["message"] = {"ready": True, "backend_version": 2}
 else:
     client_order_id = (frappe.form_dict.get("client_order_id") or "").strip()
     if not client_order_id or len(client_order_id) > 140:
@@ -246,6 +246,12 @@ else:
                         frappe.throw("Only one Room Charge Item is permitted per Sales Order")
                     qty = 1.0  # provisional: Request for Bill calculates duration
                 kitchen_counter = "" if is_room_charge else (item.get("custom_kitchen_counter") or "").strip()
+                # The client reports a completed local transport write. Treat
+                # this as an authorized waiter claim, not a hardware attestation.
+                printed_counter = (payload.get("offline_printed_counter") or "").strip()
+                if printed_counter and printed_counter != kitchen_counter:
+                    frappe.throw("SYNC CONFLICT: printed counter no longer matches Item " + item_code)
+                printed_increment = qty if printed_counter else 0
                 uom = "Hour" if is_room_charge else (requested_uom or item.stock_uom)
 
                 conversion_factor = 1.0
@@ -303,6 +309,10 @@ else:
 
                 if matching_row:
                     matching_row.qty = frappe.utils.flt(matching_row.qty) + qty
+                    if printed_increment:
+                        matching_row.custom_printed_qty = frappe.utils.flt(matching_row.get("custom_printed_qty")) + printed_increment
+                        if matching_row.custom_printed_qty > matching_row.qty:
+                            frappe.throw("SYNC CONFLICT: printed quantity exceeds ordered quantity")
                     matching_row.rate = rate
                     matching_row.price_list_rate = selling_rate
                     matching_row.discount_percentage = 100 if foc else 0
@@ -334,7 +344,7 @@ else:
                                 "delivery_date": frappe.utils.getdate(today),
                                 "custom_kitchen_note": kitchen_note,
                                 "custom_kitchen_counter": kitchen_counter,
-                                "custom_printed_qty": 0,
+                                "custom_printed_qty": printed_increment,
                             },
                         )
                     except Exception as error:
@@ -431,7 +441,7 @@ else:
             saved_rows = frappe.get_all(
                 "Sales Order Item",
                 filters={"parent": sales_order.name, "parenttype": "Sales Order"},
-                fields=["name", "item_code", "custom_foc", "custom_parcel"],
+                fields=["name", "item_code", "custom_foc", "custom_parcel", "custom_printed_qty"],
                 limit_page_length=500,
             )
             for order_line in sales_order.items:
@@ -443,6 +453,8 @@ else:
                             frappe.throw("FOC checkbox not saved for " + order_line.item_code)
                         if bool(saved_line.custom_parcel) != bool(order_line.get("custom_parcel")):
                             frappe.throw("Parcel checkbox not saved for " + order_line.item_code)
+                        if abs(frappe.utils.flt(saved_line.custom_printed_qty) - frappe.utils.flt(order_line.get("custom_printed_qty"))) > 0.000001:
+                            frappe.throw("Printed quantity not saved for " + order_line.item_code)
                         break
                 if not found:
                     frappe.throw("Sales Order Item row missing after save: " + order_line.item_code)

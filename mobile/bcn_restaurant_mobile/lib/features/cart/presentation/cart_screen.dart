@@ -7,6 +7,7 @@ import '../../../core/config/app_config.dart';
 import '../../../core/formatters/amount_format.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../orders/data/orders_repository.dart';
+import '../../printing/data/local_print_service.dart';
 import '../../cashier/presentation/cashier_screen.dart';
 import '../../waiter/presentation/waiter_tables_screen.dart';
 import '../../waiter_progress/presentation/waiter_ready_screen.dart';
@@ -16,7 +17,7 @@ final pendingOrderCountProvider = FutureProvider<int>((ref) async =>
     (await ref.watch(apiClientProvider).pendingOrders()).length);
 
 final ordersRepositoryProvider = Provider<OrdersRepository>(
-  (ref) => OrdersRepository(ref.watch(apiClientProvider)),
+  (ref) => OrdersRepository(ref.watch(apiClientProvider), localPrint: ref.watch(localPrintProvider)),
 );
 
 class CartScreen extends ConsumerStatefulWidget {
@@ -38,6 +39,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
     try {
       final result = await ref.read(ordersRepositoryProvider).createOrder(
         cart, allowOffline: Theme.of(context).platform == TargetPlatform.windows,
+        waiter: ref.read(authControllerProvider).asData?.value.bootstrap?.fullName ?? '',
       );
       final offline = result.salesOrder.isEmpty;
       ref.invalidate(pendingOrderCountProvider);
@@ -54,7 +56,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
             offline ? 'Order saved offline' : result.duplicate ? 'Order already received' : 'Order placed',
           ),
           content: Text(
-            '${offline ? 'Local order: ${cart.clientOrderId}\nPending sync — not sent to kitchen.\n' : 'Sales Order: ${result.salesOrder}\n'}'
+            '${offline ? 'Local order: ${cart.clientOrderId}\n${result.preparationSummary}\n' : 'Sales Order: ${result.salesOrder}\n'}'
             '${result.session.isNotEmpty ? 'Session: ${result.session}\n' : ''}'
             'Total: ${formatAmount(result.grandTotal)}',
           ),

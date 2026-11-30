@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/storage/session_storage.dart';
+import '../../printing/data/local_print_service.dart';
 import '../../auth/presentation/auth_controller.dart';
 
 final offlineSyncProvider =
@@ -47,7 +48,7 @@ class OfflineSyncController extends Notifier<OfflineSyncState> {
       if (records.isEmpty) return;
       final ping = _message(await api.postMethod('bcn_sync_offline_order',
         data: {'action': 'ping'}));
-      if (ping['ready'] != true || ping['backend_version'] != 1) {
+      if (ping['ready'] != true || !([1, 2].contains(ping['backend_version']))) {
         throw StateError('Offline Sync API is not ready.');
       }
 
@@ -79,6 +80,37 @@ class OfflineSyncController extends Notifier<OfflineSyncState> {
             data: {'action': 'status', 'client_order_id': record.id}));
           if (status['found'] != true && status['found'] != false) {
             throw StateError('Invalid status response.');
+          }
+
+          final plan = (jsonDecode(record.raw) as Map)['local_print_plan'];
+          if (plan is Map) {
+            if (ping['backend_version'] != 2) {
+              throw StateError('Deploy offline order API v2 before syncing local prints.');
+            }
+            if (status['found'] == false) {
+              await ref.read(localPrintProvider).requirePrinted(plan);
+            }
+            // Match every frozen printed row to its original order row.
+            final counters = <String, String>{};
+            String itemKey(Map row) => jsonEncode([
+              row['item_code'], row['uom'], row['foc'] ?? 0,
+              row['parcel'] ?? 0, row['kitchen_note'] ?? '', row['qty'],
+            ]);
+            for (final job in plan['jobs'] as List) {
+              for (final row in job['items'] as List) {
+                final key = itemKey(row as Map);
+                if (counters.containsKey(key)) throw StateError('Duplicate local print row.');
+                counters[key] = job['printer_name'].toString();
+              }
+            }
+            final items = jsonDecode(record.payload['items'] as String) as List;
+            for (final item in items) {
+              final counter = counters.remove(itemKey(item as Map));
+              if (counter == null) throw StateError('Local print plan does not match order items.');
+              item['offline_printed_counter'] = counter;
+            }
+            if (counters.isNotEmpty) throw StateError('Extra rows in local print plan.');
+            record.payload['items'] = jsonEncode(items);
           }
 
           // Bind a new-table follow-up to its recorded predecessor receipt.

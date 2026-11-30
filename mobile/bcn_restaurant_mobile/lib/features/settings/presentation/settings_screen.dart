@@ -6,6 +6,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../../core/config/app_config.dart';
 import '../../auth/presentation/auth_controller.dart';
+import '../../printing/presentation/local_print_settings_screen.dart';
 
 final appVersionProvider = FutureProvider<String>((ref) async {
   final info = await PackageInfo.fromPlatform();
@@ -28,6 +29,7 @@ class SettingsScreen extends ConsumerWidget {
       appVersion: version.asData?.value ?? 'Loading…',
       showPrinterSetup: bootstrap?.permissions.canViewPrintStatus == true,
       onPrinterSetup: () => context.push('/printer-settings'),
+      onLocalPrinterSetup: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LocalPrintSettingsScreen())),
       onLogout: () => ref.read(authControllerProvider.notifier).logout(),
     );
   }
@@ -42,6 +44,7 @@ class SettingsView extends StatelessWidget {
     required this.appVersion,
     required this.showPrinterSetup,
     required this.onPrinterSetup,
+    this.onLocalPrinterSetup,
     required this.onLogout,
   });
 
@@ -51,6 +54,7 @@ class SettingsView extends StatelessWidget {
   final String appVersion;
   final bool showPrinterSetup;
   final VoidCallback onPrinterSetup;
+  final VoidCallback? onLocalPrinterSetup;
   final VoidCallback onLogout;
 
   @override
@@ -112,6 +116,11 @@ class SettingsView extends StatelessWidget {
                         title: 'Server URL',
                         subtitle: serverUrl,
                       ),
+                      if (onLocalPrinterSetup != null) ...[
+                        const Divider(height: 1, indent: 72),
+                        _SettingsTile(icon: Icons.wifi, title: 'Local Printer Settings',
+                          subtitle: 'Offline kitchen printing over LAN', onTap: onLocalPrinterSetup),
+                      ],
                       if (showPrinterSetup) ...[
                         const Divider(height: 1, indent: 72),
                         _SettingsTile(

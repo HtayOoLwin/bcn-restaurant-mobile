@@ -63,6 +63,7 @@ if item_groups:
             "stock_uom",
             "image",
             "is_stock_item",
+            "custom_kitchen_counter",
         ],
         order_by="item_group asc, item_name asc",
         limit_page_length=1000,
@@ -121,6 +122,7 @@ if item_groups:
                 "currency": CURRENCY,
                 "is_stock_item": bool(item.is_stock_item),
                 "image": item.image,
+                "kitchen_counter": item.custom_kitchen_counter or "",
             }
         )
 

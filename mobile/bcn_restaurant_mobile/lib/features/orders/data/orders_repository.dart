@@ -3,13 +3,15 @@ import 'dart:convert';
 import '../../../core/network/api_client.dart';
 import '../../cart/domain/cart_controller.dart';
 import '../domain/order_result.dart';
+import '../../printing/data/local_print_service.dart';
 
 class OrdersRepository {
-  const OrdersRepository(this._apiClient);
+  const OrdersRepository(this._apiClient, {this.localPrint});
+  final LocalPrintService? localPrint;
 
   final ApiClient _apiClient;
 
-  Future<OrderResult> createOrder(CartState cart, {bool allowOffline = false}) async {
+  Future<OrderResult> createOrder(CartState cart, {bool allowOffline = false, String waiter = ''}) async {
     final customer = cart.customer;
     if (customer == null || customer.isEmpty) {
       throw StateError('Customer/table is missing from the cart.');
@@ -89,10 +91,26 @@ class OrdersRepository {
           }
         }
       }
+      final createdAt = DateTime.now().toUtc().toIso8601String();
+      Map<String, dynamic>? printPlan;
+      String printSummary = 'Pending sync — not sent to kitchen.';
+      final service = localPrint;
+      if (service != null) {
+        try {
+          final config = await service.load();
+          printPlan = service.planKitchen(cart, config, waiter: waiter, createdAt: createdAt);
+          if (config.enabled && printPlan == null) {
+            printSummary = 'No local print: missing counter mapping or room order. Print after ERPNext sync.';
+          }
+        } catch (_) {
+          printSummary = 'Local printer configuration unavailable. Print after ERPNext sync.';
+        }
+      }
       await _apiClient.saveOfflineOrder(clientOrderId, {
         'payload': payload,
         'predecessor': ?predecessor,
-        'created_at': DateTime.now().toUtc().toIso8601String(),
+        'created_at': createdAt,
+        if (printPlan != null) 'local_print_plan': printPlan,
         'estimated_total': cart.grandTotal,
         'display_items': cart.lines.map((line) => {
           'item_code': line.item.itemCode,
@@ -107,9 +125,13 @@ class OrdersRepository {
         }).toList(),
         'status': 'pending',
       });
+      if (printPlan != null && service != null) {
+        try { printSummary = await service.dispatch(printPlan); }
+        catch (_) { printSummary = 'Local print not confirmed. Open Offline Orders to retry/check.'; }
+      }
       return OrderResult(
         salesOrder: '', session: '', grandTotal: cart.grandTotal,
-        preparationSummary: 'Pending sync', duplicate: false,
+        preparationSummary: printSummary, duplicate: false,
       );
     }
 
