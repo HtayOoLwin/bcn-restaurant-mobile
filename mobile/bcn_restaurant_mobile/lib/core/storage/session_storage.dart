@@ -71,6 +71,50 @@ class SessionStorage {
     await _retry(() => _storage.write(key: '${_prefix(sid)}$key', value: value));
   });
 
+  static const _tableSessionsKey = 'table-sessions:v2';
+
+  // Persist all table observations in one secure-storage write.
+  Future<void> rememberTableSessions(Map<String, String?> sessions,
+      {required DateTime observedAt, required String expectedSid}) => _serialized(() async {
+    final sid = await _readSid();
+    if (sid == null || sid != expectedSid || sid == 'Guest') {
+      throw StateError('Login session changed.');
+    }
+    final key = '${_prefix(sid)}$_tableSessionsKey';
+    final raw = await _retry(() => _storage.read(key: key));
+    final records = raw == null
+        ? <String, dynamic>{}
+        : Map<String, dynamic>.from(jsonDecode(raw) as Map);
+    for (final entry in sessions.entries) {
+      final previous = records[entry.key];
+      final at = previous is Map
+          ? DateTime.tryParse(previous['observed_at']?.toString() ?? '')
+          : null;
+      if (at != null && at.isAfter(observedAt)) continue;
+      records[entry.key] = {
+        'session': entry.value ?? '',
+        'observed_at': observedAt.toUtc().toIso8601String(),
+      };
+    }
+    await _retry(() => _storage.write(key: key, value: jsonEncode(records)));
+  });
+
+  // Read the newest observation, including legacy cache entries.
+  Future<Map<String, dynamic>?> readTableSession(String customer) => _serialized(() async {
+    final sid = await _readSid();
+    if (sid == null || sid.isEmpty || sid == 'Guest') return null;
+    final prefix = _prefix(sid);
+    final raw = await _retry(() => _storage.read(key: '$prefix$_tableSessionsKey'));
+    final batch = raw == null ? null : (jsonDecode(raw) as Map)[customer];
+    final legacyRaw = await _retry(() => _storage.read(key: '${prefix}table-session:$customer'));
+    final legacy = legacyRaw == null ? null : jsonDecode(legacyRaw) as Map;
+    final batchAt = batch is Map ? DateTime.tryParse(batch['observed_at']?.toString() ?? '') : null;
+    final legacyAt = DateTime.tryParse(legacy?['observed_at']?.toString() ?? '');
+    final value = batchAt != null && (legacyAt == null || !legacyAt.isAfter(batchAt))
+        ? batch : legacy;
+    return value is Map ? Map<String, dynamic>.from(value) : null;
+  });
+
   Future<Map<String, String>> pendingOrders() => _serialized(() async {
     final sid = await _readSid();
     if (sid == null || sid.isEmpty || sid == 'Guest') return {};

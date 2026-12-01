@@ -47,12 +47,7 @@ class _WaiterTablesScreenState extends ConsumerState<WaiterTablesScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      ref.invalidate(tablesProvider(customerGroup));
-    });
-
-    _autoRefreshTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+    _autoRefreshTimer = Timer.periodic(const Duration(seconds: 10), (_) {
       if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
 
       final current = ref.read(tablesProvider(customerGroup));
@@ -206,6 +201,7 @@ class _WaiterTablesScreenState extends ConsumerState<WaiterTablesScreen>
           ),
           Expanded(
             child: tables.when(
+              skipLoadingOnRefresh: true,
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (error, _) => Center(
                 child: Padding(

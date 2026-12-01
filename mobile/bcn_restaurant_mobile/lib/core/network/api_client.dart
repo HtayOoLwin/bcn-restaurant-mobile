@@ -96,23 +96,15 @@ class ApiClient {
 
   Future<void> rememberTableSession(String customer, String? session,
       {required DateTime observedAt}) async {
-    final key = 'table-session:$customer';
-    final previous = await _sessionStorage.readOffline(key);
-    if (previous != null) {
-      final value = jsonDecode(previous) as Map;
-      final at = DateTime.tryParse(value['observed_at']?.toString() ?? '');
-      if (at != null && at.isAfter(observedAt)) return;
-    }
-    await _sessionStorage.writeOffline(key, jsonEncode({
-      'session': session ?? '',
-      'observed_at': observedAt.toUtc().toIso8601String(),
-    }));
+    final sid = await _sessionStorage.readSid();
+    if (sid == null || sid == 'Guest') return;
+    await _sessionStorage.rememberTableSessions({customer: session},
+        observedAt: observedAt, expectedSid: sid);
   }
 
   Future<Map<String, dynamic>?> knownTableSession(String customer) async {
-    final raw = await _sessionStorage.readOffline('table-session:$customer');
-    if (raw == null) return null;
-    final value = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+    final value = await _sessionStorage.readTableSession(customer);
+    if (value == null) return null;
     final at = DateTime.tryParse(value['observed_at']?.toString() ?? '');
     if (at == null || DateTime.now().toUtc().difference(at) > const Duration(hours: 24)) return null;
     return value;
@@ -156,6 +148,7 @@ class ApiClient {
   }) async {
     final key = _cacheKey(method, queryParameters);
     final observedAt = DateTime.now().toUtc();
+    final tableSid = method == 'bcn_mobile_tables' ? await _sessionStorage.readSid() : null;
     try {
       final response = await _dio.get<dynamic>(
         '/api/method/$method',
@@ -166,12 +159,15 @@ class ApiClient {
       final result = _unwrapMessage(response.data);
       if (method == 'bcn_mobile_tables' && result is Map && result['tables'] is List) {
         try {
+          final sessions = <String, String?>{};
           for (final row in result['tables'] as List) {
             if (row is! Map) continue;
             final customer = row['customer']?.toString() ?? '';
-            if (customer.isNotEmpty) {
-              await rememberTableSession(customer, row['session']?.toString(), observedAt: observedAt);
-            }
+            if (customer.isNotEmpty) sessions[customer] = row['session']?.toString();
+          }
+          if (tableSid != null && sessions.isNotEmpty) {
+            await _sessionStorage.rememberTableSessions(sessions,
+                observedAt: observedAt, expectedSid: tableSid);
           }
         } catch (_) {
           // A local cache failure must not break the live table response.
