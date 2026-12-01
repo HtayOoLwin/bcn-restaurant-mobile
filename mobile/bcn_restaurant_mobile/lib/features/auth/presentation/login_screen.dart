@@ -205,6 +205,22 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                   color: _mutedTextColor,
                                 ),
                               ),
+                              if (auth.hasError) ...[
+                                const SizedBox(height: 12),
+                                Container(
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    color: Theme.of(context).colorScheme.errorContainer,
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: SelectableText(
+                                    'Login failed: ${auth.error}',
+                                    style: TextStyle(
+                                      color: Theme.of(context).colorScheme.onErrorContainer,
+                                    ),
+                                  ),
+                                ),
+                              ],
                               const SizedBox(height: 20),
                               TextFormField(
                                 controller: _usernameController,
