@@ -14,10 +14,11 @@ final usbCashierPrintProvider = Provider<UsbCashierPrintService>((ref) =>
     UsbCashierPrintService(ref.watch(sessionStorageProvider), ref.watch(apiClientProvider)));
 
 class UsbCashierConfig {
-  const UsbCashierConfig({this.printer = 'APC307-9616', this.dots = 576, this.hybrid = true});
+  const UsbCashierConfig({this.printer = 'APC307-9616', this.dots = 576, this.hybrid = true, this.autoCut = true});
   final String printer;
   final int dots;
   final bool hybrid;
+  final bool autoCut;
 }
 
 class UsbCashierPrintService {
@@ -32,7 +33,7 @@ class UsbCashierPrintService {
     if (raw == null) return const UsbCashierConfig();
     final data = jsonDecode(raw) as Map;
     return UsbCashierConfig(printer: data['printer'].toString(),
-        dots: data['dots'] == 384 ? 384 : 576, hybrid: data['hybrid'] != false);
+        dots: data['dots'] == 384 ? 384 : 576, hybrid: data['hybrid'] != false, autoCut: data['auto_cut'] != false);
   }
 
   Future<void> save(UsbCashierConfig config) async {
@@ -40,7 +41,7 @@ class UsbCashierPrintService {
       throw const FormatException('Choose a printer and width.');
     }
     await storage.writeOffline(_key, jsonEncode({
-      'printer': config.printer.trim(), 'dots': config.dots, 'hybrid': config.hybrid,
+      'printer': config.printer.trim(), 'dots': config.dots, 'hybrid': config.hybrid, 'auto_cut': config.autoCut,
     }));
   }
 
@@ -251,6 +252,10 @@ class UsbCashierPrintService {
 
   Future<int> _send(UsbCashierConfig config, Uint8List data) async {
     if (!Platform.isWindows) throw UnsupportedError('Windows USB printing only.');
+    final payload = config.autoCut
+        ? (BytesBuilder(copy: false)..add(data)..add([29, 86, 66, 0])).takeBytes()
+        : data;
+    debugPrint('USB_RECEIPT auto cutter: ${config.autoCut}');
     final scriptBytes = ByteData(_rawScript.length * 2);
     for (var i = 0; i < _rawScript.length; i++) {
       scriptBytes.setUint16(i * 2, _rawScript.codeUnitAt(i), Endian.little);
@@ -261,7 +266,7 @@ class UsbCashierPrintService {
     try {
       final request = File('${directory.path}${Platform.pathSeparator}request.json');
       await request.writeAsString(jsonEncode({
-        'printer': config.printer, 'data': base64Encode(data),
+        'printer': config.printer, 'data': base64Encode(payload),
       }), flush: true);
       final worker = await Process.start('powershell.exe', [
         '-NoProfile', '-NonInteractive', '-EncodedCommand',
