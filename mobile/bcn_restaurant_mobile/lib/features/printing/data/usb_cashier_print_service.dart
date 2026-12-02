@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
+import 'edge_receipt_renderer.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_client.dart';
@@ -13,9 +14,10 @@ final usbCashierPrintProvider = Provider<UsbCashierPrintService>((ref) =>
     UsbCashierPrintService(ref.watch(sessionStorageProvider), ref.watch(apiClientProvider)));
 
 class UsbCashierConfig {
-  const UsbCashierConfig({this.printer = 'APC307-9616', this.dots = 576});
+  const UsbCashierConfig({this.printer = 'APC307-9616', this.dots = 576, this.hybrid = true});
   final String printer;
   final int dots;
+  final bool hybrid;
 }
 
 class UsbCashierPrintService {
@@ -30,7 +32,7 @@ class UsbCashierPrintService {
     if (raw == null) return const UsbCashierConfig();
     final data = jsonDecode(raw) as Map;
     return UsbCashierConfig(printer: data['printer'].toString(),
-        dots: data['dots'] == 384 ? 384 : 576);
+        dots: data['dots'] == 384 ? 384 : 576, hybrid: data['hybrid'] != false);
   }
 
   Future<void> save(UsbCashierConfig config) async {
@@ -38,7 +40,7 @@ class UsbCashierPrintService {
       throw const FormatException('Choose a printer and width.');
     }
     await storage.writeOffline(_key, jsonEncode({
-      'printer': config.printer.trim(), 'dots': config.dots,
+      'printer': config.printer.trim(), 'dots': config.dots, 'hybrid': config.hybrid,
     }));
   }
 
@@ -82,13 +84,23 @@ class UsbCashierPrintService {
   }
 
   Future<int> printOnline(String order, {String? expectedInvoice, bool reprint = false}) async {
+    final config = await load().timeout(const Duration(seconds: 15));
     final data = await _stage('Fetch submitted invoice', () =>
-        api.postMethod('bcn_cashier_receipt_data', data: {'sales_order': order})
+        api.postMethod('bcn_cashier_receipt_data', data: {'sales_order': order, 'include_print_format': config.hybrid ? '1' : '0'})
             .timeout(const Duration(seconds: 30)));
     if (data is! Map || data['sales_order'] != order ||
         (data['sales_invoice']?.toString() ?? '').isEmpty ||
         (expectedInvoice != null && data['sales_invoice'] != expectedInvoice)) {
       throw StateError('Invalid submitted invoice response.');
+    }
+    if (config.hybrid) {
+      final html = data['print_html']?.toString() ?? '';
+      if (html.trim().isEmpty) {
+        throw StateError('ERPNext receipt format missing. Update bcn_cashier_receipt_data or choose Local in USB settings.');
+      }
+      debugPrint('USB_RECEIPT POS Profile format: ${data['print_format']}');
+      return _print(order, const [], reprint: reprint, html: html,
+          style: data['print_style']?.toString() ?? '');
     }
     return _print(order, [
       if (reprint) 'REPRINT',
@@ -145,7 +157,7 @@ class UsbCashierPrintService {
   static String _item(Object? qty, Object? uom, Object? rate, Object? amount) =>
       '${_number(qty)} ${_clean(uom)} x ${_number(rate)} = ${_number(amount)}';
 
-  Future<int> _print(String order, List<String> lines, {bool reprint = false}) async {
+  Future<int> _print(String order, List<String> lines, {bool reprint = false, String? html, String style = ''}) async {
     if (!_busy.add(order)) {
       throw StateError('Another receipt request for this order is still running. '
           'Wait for its result and check the Windows print queue before reprinting.');
@@ -156,8 +168,8 @@ class UsbCashierPrintService {
         throw StateError('Receipt was previously sent or outcome is unknown. Check the queue before explicit Reprint.');
       }
       final config = await _stage('Load printer settings', () => load().timeout(const Duration(seconds: 15)));
-      final data = await _stage('Render receipt', () => _encode(lines, config.dots).timeout(
-        const Duration(seconds: 30),
+      final data = await _stage('Render receipt', () => (html == null ? _encode(lines, config.dots) : EdgeReceiptRenderer.render(html: html, style: style, dots: config.dots, reprint: reprint)).timeout(
+        const Duration(seconds: 90),
         onTimeout: () => throw StateError('Receipt rendering timed out before printing.'),
       ));
       debugPrint('USB_RECEIPT payload bytes: ${data.length}');

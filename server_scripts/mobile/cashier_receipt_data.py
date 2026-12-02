@@ -72,3 +72,21 @@ frappe.response["message"] = {
         "amount": item.amount,
     } for item in invoice.items],
 }
+
+# Optional HTML response for direct Windows USB; never creates a cloud print job.
+if frappe.form_dict.get("include_print_format") == "1":
+    fmt = (profile.get("custom_cashier_invoice_print_format") or "").strip() or "Standard"
+    if fmt != "Standard":
+        row = frappe.db.get_value("Print Format", fmt, ["doc_type", "disabled"], as_dict=True)
+        if not row or row.doc_type != "Sales Invoice" or row.disabled:
+            frappe.throw("Cashier receipt print format must be for Sales Invoice")
+    rendered = frappe.call(
+        "frappe.www.printview.get_html_and_style",
+        doc="Sales Invoice", name=invoice.name,
+        print_format=fmt, no_letterhead=0,
+    )
+    if not (rendered.get("html") or "").strip():
+        frappe.throw("Cashier receipt HTML is empty")
+    frappe.response["message"]["print_format"] = fmt
+    frappe.response["message"]["print_html"] = rendered.get("html") or ""
+    frappe.response["message"]["print_style"] = rendered.get("style") or ""

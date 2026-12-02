@@ -67,7 +67,7 @@ class _UsbCashierSettingsScreenState extends ConsumerState<UsbCashierSettingsScr
           decoration: const InputDecoration(labelText: 'Installed USB printer'),
           items: [for (final name in _printers) DropdownMenuItem(value: name, child: Text(name))],
           onChanged: _busy ? null : (value) {
-            if (value != null) setState(() => _config = UsbCashierConfig(printer: value, dots: _config.dots));
+            if (value != null) setState(() => _config = UsbCashierConfig(printer: value, dots: _config.dots, hybrid: _config.hybrid));
           },
         ),
         const SizedBox(height: 12),
@@ -79,9 +79,15 @@ class _UsbCashierSettingsScreenState extends ConsumerState<UsbCashierSettingsScr
             DropdownMenuItem(value: 576, child: Text('576 dots / typical 80 mm')),
           ],
           onChanged: _busy ? null : (value) {
-            if (value != null) setState(() => _config = UsbCashierConfig(printer: _config.printer, dots: value));
+            if (value != null) setState(() => _config = UsbCashierConfig(printer: _config.printer, dots: value, hybrid: _config.hybrid));
           },
         ),
+        const SizedBox(height: 12),
+        SwitchListTile(title: const Text('Hybrid print format'),
+          subtitle: const Text('Online: POS Profile ERPNext format. Offline: local receipt.'),
+          value: _config.hybrid, onChanged: _busy ? null : (value) {
+            setState(() => _config = UsbCashierConfig(printer: _config.printer, dots: _config.dots, hybrid: value));
+          }),
         const SizedBox(height: 20),
         Row(children: [
           Expanded(child: OutlinedButton(onPressed: _busy ? null : () => _action(true), child: const Text('Test Print'))),
