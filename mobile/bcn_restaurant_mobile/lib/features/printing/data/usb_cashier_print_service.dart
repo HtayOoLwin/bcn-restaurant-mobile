@@ -73,6 +73,7 @@ class UsbCashierPrintService {
   }
 
   Future<T> _stage<T>(String name, Future<T> Function() action) async {
+    final timer = Stopwatch()..start();
     debugPrint('USB_RECEIPT START $name');
     try {
       final value = await action();
@@ -81,10 +82,13 @@ class UsbCashierPrintService {
     } catch (error) {
       debugPrint('USB_RECEIPT FAILED $name: $error');
       throw StateError('$name: $error');
+    } finally {
+      debugPrint('USB_PRINT PERF $name: ${timer.elapsedMilliseconds} ms');
     }
   }
 
   Future<int> printDraftOrder(String order) async {
+    final total = Stopwatch()..start();
     if (!Platform.isWindows) throw UnsupportedError('Windows USB printing only.');
     if (!_busy.add(order)) throw StateError('Another print request is running for this order.');
     try {
@@ -100,17 +104,19 @@ class UsbCashierPrintService {
       final bytes = await _stage('Render draft Sales Order', () => EdgeReceiptRenderer.render(
         html: data['print_html'].toString(), style: data['print_style']?.toString() ?? '',
         dots: config.dots, reprint: false).timeout(const Duration(seconds: 90)));
-      if (!(await _stage('Detect USB printer', printers)).contains(config.printer)) {
-        throw StateError('Configured USB printer is not installed.');
-      }
+      // The RAW worker validates the selected USB queue immediately before dispatch.
+      // Avoid a second PowerShell/Get-Printer process on every receipt.
       // Draft bills can be explicitly printed again; never mark the final receipt as printed.
       return await _stage('Send draft bill to Windows', () => _send(config, bytes));
     } finally {
       _busy.remove(order);
+      debugPrint('USB_PRINT PERF draft total: ${total.elapsedMilliseconds} ms');
     }
   }
 
   Future<int> printOnline(String order, {String? expectedInvoice, bool reprint = false}) async {
+    final total = Stopwatch()..start();
+    try {
     final config = await load().timeout(const Duration(seconds: 15));
     final data = await _stage('Fetch submitted invoice', () =>
         api.postMethod('bcn_cashier_receipt_data', data: {'sales_order': order, 'include_print_format': config.hybrid ? '1' : '0'})
@@ -126,10 +132,10 @@ class UsbCashierPrintService {
         throw StateError('ERPNext receipt format missing. Update bcn_cashier_receipt_data or choose Local in USB settings.');
       }
       debugPrint('USB_RECEIPT POS Profile format: ${data['print_format']}');
-      return _print(order, const [], reprint: reprint, html: html,
-          style: data['print_style']?.toString() ?? '');
+      return await _print(order, const [], reprint: reprint, html: html,
+          style: data['print_style']?.toString() ?? '', resolvedConfig: config);
     }
-    return _print(order, [
+    return await _print(order, [
       if (reprint) 'REPRINT',
       _clean(data['company']), 'SALES RECEIPT',
       'Invoice: ${_clean(data['sales_invoice'])}',
@@ -149,7 +155,10 @@ class UsbCashierPrintService {
       'TOTAL: ${_number(data['total'])} ${_clean(data['currency'])}',
       'Outstanding: ${_number(data['outstanding_amount'])}',
       'Thank You!',
-    ], reprint: reprint);
+    ], reprint: reprint, resolvedConfig: config);
+    } finally {
+      debugPrint('USB_PRINT PERF online total: ${total.elapsedMilliseconds} ms');
+    }
   }
 
   Future<int> printOffline(CashierBill bill, List<CashierPaymentTender> tenders,
@@ -184,7 +193,7 @@ class UsbCashierPrintService {
   static String _item(Object? qty, Object? uom, Object? rate, Object? amount) =>
       '${_number(qty)} ${_clean(uom)} x ${_number(rate)} = ${_number(amount)}';
 
-  Future<int> _print(String order, List<String> lines, {bool reprint = false, String? html, String style = ''}) async {
+  Future<int> _print(String order, List<String> lines, {bool reprint = false, String? html, String style = '', UsbCashierConfig? resolvedConfig}) async {
     if (!_busy.add(order)) {
       throw StateError('Another receipt request for this order is still running. '
           'Wait for its result and check the Windows print queue before reprinting.');
@@ -194,15 +203,14 @@ class UsbCashierPrintService {
       if (!reprint && await _stage('Read print guard', () => storage.readOffline(key).timeout(const Duration(seconds: 15))) != null) {
         throw StateError('Receipt was previously sent or outcome is unknown. Check the queue before explicit Reprint.');
       }
-      final config = await _stage('Load printer settings', () => load().timeout(const Duration(seconds: 15)));
+      final config = resolvedConfig ?? await _stage('Load printer settings', () => load().timeout(const Duration(seconds: 15)));
       final data = await _stage('Render receipt', () => (html == null ? _encode(lines, config.dots) : EdgeReceiptRenderer.render(html: html, style: style, dots: config.dots, reprint: reprint)).timeout(
         const Duration(seconds: 90),
         onTimeout: () => throw StateError('Receipt rendering timed out before printing.'),
       ));
       debugPrint('USB_RECEIPT payload bytes: ${data.length}');
-      if (!(await _stage('Detect USB printer', printers)).contains(config.printer)) {
-        throw StateError('Configured USB printer is not installed.');
-      }
+      // The RAW worker validates the selected USB queue immediately before dispatch.
+      // Avoid a second PowerShell/Get-Printer process on every receipt.
       // Persist before dispatch; a timeout or restart must not auto-reprint.
       if (!reprint) {
         await _stage('Save print guard', () => storage.writeOffline(key, 'dispatching').timeout(const Duration(seconds: 15)));

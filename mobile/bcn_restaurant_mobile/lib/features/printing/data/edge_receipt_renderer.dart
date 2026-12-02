@@ -4,6 +4,8 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
+
 import '../../../core/config/app_config.dart';
 
 /// Renders trusted, server-generated receipt HTML in an isolated Edge profile.
@@ -11,6 +13,13 @@ import '../../../core/config/app_config.dart';
 class EdgeReceiptRenderer {
   static Future<Uint8List> render({required String html, required String style,
       required int dots, required bool reprint}) async {
+    final timer = Stopwatch()..start();
+    var previousMs = 0;
+    void mark(String stage) {
+      final now = timer.elapsedMilliseconds;
+      debugPrint('USB_PRINT PERF Edge $stage: ${now - previousMs} ms');
+      previousMs = now;
+    }
     final root = await Directory.systemTemp.createTemp('bcn-edge-receipt-');
     Process? process;
     WebSocket? socket;
@@ -38,6 +47,7 @@ class EdgeReceiptRenderer {
 html,body,.print-format,.receipt{color:#000!important;}
 .receipt td,.receipt th,.receipt div,.receipt span{color:#000!important;}
 </style></head><body>$banner$html</body></html>''', flush: true);
+      mark('prepare HTML');
       final profile = '${root.path}\\profile';
       final worker = await Process.start(edge, [
         '--headless=new', '--disable-gpu', '--no-first-run',
@@ -77,6 +87,7 @@ html,body,.print-format,.receipt{color:#000!important;}
         }
         throw StateError('Edge renderer disconnected.');
       }
+      mark('startup and connect');
       // CSS pixels for 80/58 mm at 96 dpi; raster scaled to printer dots.
       final width = dots == 384 ? 219 : 302;
       await command('Page.enable');
@@ -98,10 +109,12 @@ html,body,.print-format,.receipt{color:#000!important;}
       final height = (size['height'] as num).ceil();
       if (actualWidth > width + 2) throw StateError('ERPNext Print Format is wider than thermal paper. Adjust its CSS width.');
       if (height < 1 || height > 10000) throw StateError('ERPNext receipt height is invalid or too long.');
+      mark('HTML layout and fonts');
       final screenshot = await command('Page.captureScreenshot', {
         'format': 'png', 'captureBeyondViewport': true, 'fromSurface': true,
         'clip': {'x': 0, 'y': 0, 'width': width, 'height': height, 'scale': 1},
       });
+      mark('capture screenshot');
       final codec = await ui.instantiateImageCodec(base64Decode(screenshot['data'] as String), targetWidth: dots);
       try {
         final frame = await codec.getNextFrame();
@@ -146,6 +159,7 @@ html,body,.print-format,.receipt{color:#000!important;}
             output.add(raster);
           }
           output.add([27, 100, 3]);
+          mark('bitmap conversion');
           return output.takeBytes();
         } finally { image.dispose(); }
       } finally { codec.dispose(); }
@@ -157,6 +171,7 @@ html,body,.print-format,.receipt{color:#000!important;}
       try { await root.delete(recursive: true); } on FileSystemException {
         // Edge may still be releasing its isolated profile.
       }
+      mark('cleanup');
     }
   }
 }

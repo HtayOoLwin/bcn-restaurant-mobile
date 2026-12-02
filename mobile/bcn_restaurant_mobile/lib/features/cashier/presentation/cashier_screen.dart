@@ -411,7 +411,9 @@ class _CashierScreenState extends ConsumerState<CashierScreen> {
     if (!mounted || _pendingDraftPrints.contains(bill.salesOrder)) return;
     setState(() => _pendingDraftPrints.add(bill.salesOrder));
     try {
-      await _ensureSyncedForPayment(bill);
+      final checkTimer = Stopwatch()..start();
+      await _ensureSyncedForPayment(bill, verifyConnection: false);
+      debugPrint('USB_PRINT PERF draft local sync check: ${checkTimer.elapsedMilliseconds} ms');
       if (!mounted) return;
       final job = await ref.read(usbCashierPrintProvider).printDraftOrder(bill.salesOrder);
       if (!mounted) return;
@@ -676,7 +678,7 @@ class _CashierScreenState extends ConsumerState<CashierScreen> {
       creditFlow: false, offline: true);
   }
 
-  Future<void> _ensureSyncedForPayment(CashierBill bill) async {
+  Future<void> _ensureSyncedForPayment(CashierBill bill, {bool verifyConnection = true}) async {
     if (ref.read(offlineSyncProvider).running) {
       throw StateError('Offline orders are syncing. Please retry after sync finishes.');
     }
@@ -700,7 +702,7 @@ class _CashierScreenState extends ConsumerState<CashierScreen> {
         throw StateError('This table has pending offline orders. Sync them before payment.');
       }
     }
-    if (!await api.canReachServer()) {
+    if (verifyConnection && !await api.canReachServer()) {
       throw StateError('Connect to ERPNext before taking payment.');
     }
     if (ref.read(offlineSyncProvider).running) {
