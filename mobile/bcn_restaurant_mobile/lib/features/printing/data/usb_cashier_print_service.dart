@@ -61,12 +61,12 @@ class UsbCashierPrintService {
         'TOTAL        8,000', 'END OF RECEIPT'], config.dots));
 
   Future<int> testRasterPrint(UsbCashierConfig config) async {
-    final data = await _encode([
+    final data = await _stage('Render Myanmar test', () => _encode([
       'BCN RASTER TEST', 'မြန်မာစာ စမ်းသပ်ခြင်း',
       'Item A  5,000 MMK', 'END OF RASTER TEST',
-    ], config.dots).timeout(const Duration(seconds: 30));
+    ], config.dots).timeout(const Duration(seconds: 30)));
     debugPrint('USB_RECEIPT raster test bytes: ${data.length}');
-    return _send(config, data);
+    return _stage('Send Myanmar test to Windows', () => _send(config, data));
   }
 
   Future<T> _stage<T>(String name, Future<T> Function() action) async {
@@ -183,7 +183,7 @@ class UsbCashierPrintService {
     final bytes = BytesBuilder(copy: false)..add([27, 64]);
     for (final line in lines) {
       if (line.codeUnits.every((c) => c >= 32 && c <= 126)) {
-      final columns = width == 384 ? 32 : 48;
+        final columns = width == 384 ? 32 : 48;
         for (var start = 0; start < line.length; start += columns) {
           final end = (start + columns).clamp(0, line.length).toInt();
           bytes.add(ascii.encode(line.substring(start, end)));
@@ -207,9 +207,10 @@ class UsbCashierPrintService {
         canvas.drawColor(Colors.white, BlendMode.src);
         painter.paint(canvas, const Offset(8, 4));
         final picture = recorder.endRecording();
-        final image = await picture.toImage(width, height);
+        final image = picture.toImageSync(width, height);
         try {
-          final pixels = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+          final pixels = await image.toByteData(format: ui.ImageByteFormat.rawRgba)
+              .timeout(const Duration(seconds: 10));
           if (pixels == null) throw StateError('Cannot render receipt.');
           final stride = width ~/ 8;
           final raster = Uint8List(stride * height);
@@ -242,45 +243,48 @@ class UsbCashierPrintService {
     for (var i = 0; i < _rawScript.length; i++) {
       scriptBytes.setUint16(i * 2, _rawScript.codeUnitAt(i), Endian.little);
     }
-    final process = await Process.start('powershell.exe', [
-      '-NoProfile', '-NonInteractive', '-EncodedCommand',
-      base64Encode(scriptBytes.buffer.asUint8List()),
-    ]);
-    final output = process.stdout.transform(systemEncoding.decoder).join();
-    final errors = process.stderr.transform(systemEncoding.decoder).join();
-    // Bound the entire transfer, including stdin flush and pipe reads.
-    // Large raster receipts can otherwise hang before exitCode is awaited.
-    final results = await Future.wait<Object>([
-      () async {
-        process.stdin.writeln(jsonEncode({'printer': config.printer,
-          'data': base64Encode(data)}));
-        await process.stdin.close();
-        return await process.exitCode;
-      }(),
-      output,
-      errors,
-    ], eagerError: true).timeout(const Duration(seconds: 45),
-        onTimeout: () {
-      process.kill();
-      throw StateError('USB spooler timeout. Result unknown; check queue.');
-    }).catchError((Object error) {
-      process.kill();
-      throw error;
-    });
-    final code = results[0] as int;
-    final out = results[1] as String;
-    final err = results[2] as String;
-    final job = int.tryParse(out.trim());
-    if (code != 0 || job == null || job <= 0) {
-      throw StateError('USB print not confirmed: $err $out');
+    // Use a temporary request file rather than the stdin pipe.
+    final directory = await Directory.systemTemp.createTemp('bcn-usb-');
+    Process? process;
+    try {
+      final request = File('${directory.path}${Platform.pathSeparator}request.json');
+      await request.writeAsString(jsonEncode({
+        'printer': config.printer, 'data': base64Encode(data),
+      }), flush: true);
+      final worker = await Process.start('powershell.exe', [
+        '-NoProfile', '-NonInteractive', '-EncodedCommand',
+        base64Encode(scriptBytes.buffer.asUint8List()),
+      ], environment: {'BCN_USB_REQUEST_FILE': request.path});
+      process = worker;
+      final results = await Future.wait<Object>([
+        worker.exitCode,
+        worker.stdout.transform(systemEncoding.decoder).join(),
+        worker.stderr.transform(systemEncoding.decoder).join(),
+      ], eagerError: true).timeout(const Duration(seconds: 45));
+      final code = results[0] as int;
+      final out = results[1] as String;
+      final err = results[2] as String;
+      final job = int.tryParse(out.trim());
+      if (code != 0 || job == null || job <= 0) {
+        throw StateError('USB print not confirmed: $err $out');
+      }
+      return job;
+    } catch (error) {
+      process?.kill();
+      rethrow;
+    } finally {
+      try {
+        await directory.delete(recursive: true);
+      } on FileSystemException catch (error) {
+        debugPrint('USB_RECEIPT temporary file cleanup: $error');
+      }
     }
-    return job;
   }
 
   static const _rawScript = r'''
 $ErrorActionPreference = 'Stop'
 try {
-  $request = [Console]::In.ReadToEnd() | ConvertFrom-Json
+  $request = Get-Content -LiteralPath $env:BCN_USB_REQUEST_FILE -Raw -Encoding UTF8 | ConvertFrom-Json
   $queue = Get-Printer -Name ([string]$request.printer)
   if ($queue.PortName -notmatch '^USB[0-9]+$') { throw 'Select a USB printer queue.' }
   Add-Type -TypeDefinition @"
