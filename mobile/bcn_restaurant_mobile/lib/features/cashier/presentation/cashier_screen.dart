@@ -55,6 +55,7 @@ class _CashierScreenState extends ConsumerState<CashierScreen> {
   String _searchQuery = '';
   String? _selectedBill;
   final Set<String> _pendingPrintSalesOrders = {};
+  final Set<String> _pendingDraftPrints = {};
   final Map<String, String> _retryPrintRequestIds = {};
   final Set<String> _receiptsPendingPrint = {};
   Timer? _autoRefreshTimer;
@@ -338,6 +339,9 @@ class _CashierScreenState extends ConsumerState<CashierScreen> {
                                       key: ValueKey(selected.salesOrder),
                                       desktopDetails: true,
                                       bill: selected,
+                                      onDraftPrint: Platform.isWindows && !selected.localPreview && !selected.cashRecorded && !_pendingDraftPrints.contains(selected.salesOrder)
+                                          ? () => _printDraftBill(selected) : null,
+                                      draftPrinting: _pendingDraftPrints.contains(selected.salesOrder),
                                       onPayment: () => _prepareAndOpenPayment(
                                         context: this.context, billing: data, bill: selected, creditFlow: false),
                                       onCredit: () => _prepareAndOpenPayment(
@@ -376,7 +380,9 @@ class _CashierScreenState extends ConsumerState<CashierScreen> {
                             final bill = filteredBills[index];
                             return _BillCard(
                               bill: bill,
-
+                              onDraftPrint: Platform.isWindows && !bill.localPreview && !bill.cashRecorded && !_pendingDraftPrints.contains(bill.salesOrder)
+                                  ? () => _printDraftBill(bill) : null,
+                              draftPrinting: _pendingDraftPrints.contains(bill.salesOrder),
                               onPayment: () => _prepareAndOpenPayment(
                                 context: this.context,
                                 billing: data,
@@ -399,6 +405,29 @@ class _CashierScreenState extends ConsumerState<CashierScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _printDraftBill(CashierBill bill) async {
+    if (!mounted || _pendingDraftPrints.contains(bill.salesOrder)) return;
+    setState(() => _pendingDraftPrints.add(bill.salesOrder));
+    try {
+      await _ensureSyncedForPayment(bill);
+      if (!mounted) return;
+      final job = await ref.read(usbCashierPrintProvider).printDraftOrder(bill.salesOrder);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Draft bill USB job $job accepted. Check the paper.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      await showDialog<void>(context: context, builder: (dialogContext) => AlertDialog(
+        title: const Text('Draft bill print failed'),
+        content: Text('${bill.salesOrder}\n$error\nNo payment was recorded by this print action. Check the printer before retrying.'),
+        actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('OK'))],
+      ));
+    } finally {
+      if (mounted) setState(() => _pendingDraftPrints.remove(bill.salesOrder));
+    }
   }
 
   Future<void> _printBill({
@@ -1576,12 +1605,16 @@ class _BillCard extends StatefulWidget {
     required this.bill,
     required this.onPayment,
     required this.onCredit,
+    this.onDraftPrint,
+    this.draftPrinting = false,
   });
 
   final bool desktopDetails;
   final CashierBill bill;
   final VoidCallback onPayment;
   final VoidCallback onCredit;
+  final VoidCallback? onDraftPrint;
+  final bool draftPrinting;
 
   @override
   State<_BillCard> createState() => _BillCardState();
@@ -1834,6 +1867,17 @@ class _BillCardState extends State<_BillCard> {
   Widget _actionButtons(bool isBilling) {
     return Row(
       children: [
+        if (Platform.isWindows) ...[
+          Expanded(child: FilledButton.icon(
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFF205D91), foregroundColor: Colors.white,
+              disabledBackgroundColor: _disabledBackground, disabledForegroundColor: _disabledForeground,
+              padding: const EdgeInsets.symmetric(vertical: 14)),
+            onPressed: isBilling && !widget.bill.cashRecorded && !widget.draftPrinting ? widget.onDraftPrint : null,
+            icon: widget.draftPrinting ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.print),
+            label: Text(widget.draftPrinting ? 'Printing...' : 'Print'),
+          )),
+          const SizedBox(width: 8),
+        ],
         Expanded(
           child: FilledButton.icon(
             style: FilledButton.styleFrom(
@@ -1843,7 +1887,7 @@ class _BillCardState extends State<_BillCard> {
               disabledForegroundColor: _disabledForeground,
               padding: const EdgeInsets.symmetric(vertical: 14),
             ),
-            onPressed: !widget.bill.cashRecorded && (isBilling || (widget.bill.localPreview && widget.bill.offlineCashEligible)) ? widget.onPayment : null,
+            onPressed: !widget.draftPrinting && !widget.bill.cashRecorded && (isBilling || (widget.bill.localPreview && widget.bill.offlineCashEligible)) ? widget.onPayment : null,
             icon: const Icon(Icons.point_of_sale),
             label: Text(widget.bill.cashRecorded ? 'Recorded' : widget.bill.localPreview && widget.bill.offlineCashEligible ? 'Pay Offline' : 'Pay'),
           ),
@@ -1858,7 +1902,7 @@ class _BillCardState extends State<_BillCard> {
               disabledForegroundColor: _disabledForeground,
               padding: const EdgeInsets.symmetric(vertical: 14),
             ),
-            onPressed: !widget.bill.cashRecorded && (isBilling || (widget.bill.localPreview && widget.bill.offlineCashEligible)) ? widget.onCredit : null,
+            onPressed: !widget.draftPrinting && !widget.bill.cashRecorded && (isBilling || (widget.bill.localPreview && widget.bill.offlineCashEligible)) ? widget.onCredit : null,
             icon: const Icon(Icons.credit_score),
             label: Text(widget.bill.localPreview ? 'Credit Offline' : 'Credit'),
           ),

@@ -84,6 +84,32 @@ class UsbCashierPrintService {
     }
   }
 
+  Future<int> printDraftOrder(String order) async {
+    if (!Platform.isWindows) throw UnsupportedError('Windows USB printing only.');
+    if (!_busy.add(order)) throw StateError('Another print request is running for this order.');
+    try {
+      final data = await _stage('Fetch draft Sales Order print format', () =>
+          api.postMethod('bcn_cashier_draft_print_data', data: {'sales_order': order})
+              .timeout(const Duration(seconds: 30)));
+      if (data is! Map || data['sales_order'] != order || data['docstatus'] != 0 ||
+          (data['print_html']?.toString().trim() ?? '').isEmpty) {
+        throw StateError('Invalid draft Sales Order print response.');
+      }
+      final config = await load().timeout(const Duration(seconds: 15));
+      debugPrint('USB_DRAFT POS Profile format: ${data['print_format']}');
+      final bytes = await _stage('Render draft Sales Order', () => EdgeReceiptRenderer.render(
+        html: data['print_html'].toString(), style: data['print_style']?.toString() ?? '',
+        dots: config.dots, reprint: false).timeout(const Duration(seconds: 90)));
+      if (!(await _stage('Detect USB printer', printers)).contains(config.printer)) {
+        throw StateError('Configured USB printer is not installed.');
+      }
+      // Draft bills can be explicitly printed again; never mark the final receipt as printed.
+      return await _stage('Send draft bill to Windows', () => _send(config, bytes));
+    } finally {
+      _busy.remove(order);
+    }
+  }
+
   Future<int> printOnline(String order, {String? expectedInvoice, bool reprint = false}) async {
     final config = await load().timeout(const Duration(seconds: 15));
     final data = await _stage('Fetch submitted invoice', () =>
