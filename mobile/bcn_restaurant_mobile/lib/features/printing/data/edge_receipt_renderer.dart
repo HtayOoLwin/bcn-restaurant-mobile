@@ -11,7 +11,33 @@ import '../../../core/config/app_config.dart';
 /// Renders trusted, server-generated receipt HTML in an isolated Edge profile.
 /// The browser never receives the ERPNext login cookie.
 class EdgeReceiptRenderer {
+  static Future<void> _tail = Future<void>.value();
+  static Directory? _browserRoot;
+  static Process? _browser;
+  static Timer? _idle;
+
+  static Future<void> _stop() async {
+    _idle?.cancel();
+    final browser = _browser;
+    final root = _browserRoot;
+    _browser = null;
+    _browserRoot = null;
+    browser?.kill();
+    if (root != null) {
+      try { await root.delete(recursive: true); } on FileSystemException {
+        // Edge may still be releasing the profile.
+      }
+    }
+  }
+
   static Future<Uint8List> render({required String html, required String style,
+      required int dots, required bool reprint}) {
+    final result = _tail.then((_) => _render(html: html, style: style, dots: dots, reprint: reprint));
+    _tail = result.then<void>((_) {}, onError: (Object e, StackTrace st) {});
+    return result;
+  }
+
+  static Future<Uint8List> _render({required String html, required String style,
       required int dots, required bool reprint}) async {
     final timer = Stopwatch()..start();
     var previousMs = 0;
@@ -21,7 +47,7 @@ class EdgeReceiptRenderer {
       previousMs = now;
     }
     final root = await Directory.systemTemp.createTemp('bcn-edge-receipt-');
-    Process? process;
+    _idle?.cancel();
     WebSocket? socket;
     StreamIterator<dynamic>? messages;
     final http = HttpClient()..connectionTimeout = const Duration(seconds: 3);
@@ -48,17 +74,23 @@ html,body,.print-format,.receipt{color:#000!important;}
 .receipt td,.receipt th,.receipt div,.receipt span{color:#000!important;}
 </style></head><body>$banner$html</body></html>''', flush: true);
       mark('prepare HTML');
-      final profile = '${root.path}\\profile';
+      if (_browser == null) {
+      final browserRoot = await Directory.systemTemp.createTemp('bcn-edge-worker-');
+      _browserRoot = browserRoot;
+      final profile = '${browserRoot.path}\\profile';
       final worker = await Process.start(edge, [
         '--headless=new', '--disable-gpu', '--no-first-run',
         '--no-default-browser-check', '--disable-extensions',
         '--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1',
         '--user-data-dir=$profile', 'about:blank',
       ]);
-      process = worker;
+      _browser = worker;
       unawaited(worker.stdout.drain<void>());
       unawaited(worker.stderr.drain<void>());
-      final portFile = File('$profile\\DevToolsActivePort');
+      } else {
+        debugPrint('USB_PRINT PERF Edge worker reused');
+      }
+      final portFile = File('${_browserRoot!.path}\\profile\\DevToolsActivePort');
       final deadline = DateTime.now().add(const Duration(seconds: 12));
       while (!portFile.existsSync() || portFile.lengthSync() == 0) {
         if (DateTime.now().isAfter(deadline)) {
@@ -95,6 +127,7 @@ html,body,.print-format,.receipt{color:#000!important;}
         'width': width, 'height': 100, 'deviceScaleFactor': dots / width, 'mobile': false,
       });
       await command('Emulation.setEmulatedMedia', {'media': 'print'});
+      await command('Page.navigate', {'url': 'about:blank'});
       final nav = await command('Page.navigate', {'url': file.uri.toString()});
       if (nav['errorText'] != null) throw StateError('Edge cannot load receipt.');
       // Wait for the actual document, fonts and public images before screenshot.
@@ -160,16 +193,24 @@ html,body,.print-format,.receipt{color:#000!important;}
           }
           output.add([27, 100, 3]);
           mark('bitmap conversion');
+          await command('Page.navigate', {'url': 'about:blank'});
           return output.takeBytes();
         } finally { image.dispose(); }
       } finally { codec.dispose(); }
+    } catch (_) {
+      await _stop();
+      rethrow;
     } finally {
       http.close(force: true);
-      if (socket != null) await socket.close().timeout(const Duration(seconds: 2), onTimeout: () {});
       if (messages != null) await messages.cancel();
-      process?.kill();
+      if (socket != null) await socket.close().timeout(const Duration(seconds: 2), onTimeout: () {});
       try { await root.delete(recursive: true); } on FileSystemException {
         // Edge may still be releasing its isolated profile.
+      }
+      if (_browser != null) {
+        _idle = Timer(const Duration(minutes: 2), () {
+          _tail = _tail.then((_) => _stop());
+        });
       }
       mark('cleanup');
     }
