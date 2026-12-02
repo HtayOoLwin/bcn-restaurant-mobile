@@ -34,7 +34,9 @@ class EdgeReceiptRenderer {
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline' $origin; img-src data: $origin; font-src data: $origin; script-src 'none'; base-uri $origin; form-action 'none'">
 <base href="$base"><style>$style</style>
 <style>html,body{margin:0!important;padding:0!important;background:white!important;}
-.print-format{margin:0!important;min-height:0!important;box-shadow:none!important;}
+.print-format{margin:0!important;min-height:0!important;height:auto!important;box-shadow:none!important;}
+html,body,.print-format,.receipt{color:#000!important;}
+.receipt td,.receipt th,.receipt div,.receipt span{color:#000!important;}
 </style></head><body>$banner$html</body></html>''', flush: true);
       final profile = '${root.path}\\profile';
       final worker = await Process.start(edge, [
@@ -79,7 +81,7 @@ class EdgeReceiptRenderer {
       final width = dots == 384 ? 219 : 302;
       await command('Page.enable');
       await command('Emulation.setDeviceMetricsOverride', {
-        'width': width, 'height': 100, 'deviceScaleFactor': 1, 'mobile': false,
+        'width': width, 'height': 100, 'deviceScaleFactor': dots / width, 'mobile': false,
       });
       await command('Emulation.setEmulatedMedia', {'media': 'print'});
       final nav = await command('Page.navigate', {'url': file.uri.toString()});
@@ -98,7 +100,7 @@ class EdgeReceiptRenderer {
       if (height < 1 || height > 10000) throw StateError('ERPNext receipt height is invalid or too long.');
       final screenshot = await command('Page.captureScreenshot', {
         'format': 'png', 'captureBeyondViewport': true, 'fromSurface': true,
-        'clip': {'x': 0, 'y': 0, 'width': width, 'height': height, 'scale': dots / width},
+        'clip': {'x': 0, 'y': 0, 'width': width, 'height': height, 'scale': 1},
       });
       final codec = await ui.instantiateImageCodec(base64Decode(screenshot['data'] as String), targetWidth: dots);
       try {
@@ -109,15 +111,33 @@ class EdgeReceiptRenderer {
           if (rgba == null || image.width != dots) throw StateError('Invalid receipt bitmap.');
           final stride = dots ~/ 8;
           final output = BytesBuilder(copy: false)..add([27, 64]);
+          // Preserve anti-aliased thin strokes in monochrome thermal output.
+          // Crop only blank rows at the top and bottom, not internal spacing.
+          bool ink(int x, int y) {
+            final i = (y * dots + x) * 4;
+            return rgba.getUint8(i + 3) > 127 &&
+                rgba.getUint8(i) + rgba.getUint8(i + 1) + rgba.getUint8(i + 2) < 600;
+          }
+          bool blank(int y) {
+            for (var x = 0; x < dots; x++) {
+              if (ink(x, y)) return false;
+            }
+            return true;
+          }
+          var first = 0;
+          var last = image.height;
+          while (first < last && blank(first)) { first++; }
+          while (last > first && blank(last - 1)) { last--; }
+          if (first == last) throw StateError('Rendered receipt is blank.');
+          first = (first - 4).clamp(0, image.height).toInt();
+          last = (last + 4).clamp(0, image.height).toInt();
           // Small raster bands avoid printer firmware buffer limits.
-          for (var top = 0; top < image.height; top += 128) {
-            final rows = (image.height - top).clamp(0, 128).toInt();
+          for (var top = first; top < last; top += 128) {
+            final rows = (last - top).clamp(0, 128).toInt();
             final raster = Uint8List(stride * rows);
             for (var y = 0; y < rows; y++) {
               for (var x = 0; x < dots; x++) {
-                final i = ((top + y) * dots + x) * 4;
-                if (rgba.getUint8(i + 3) > 127 &&
-                    rgba.getUint8(i) + rgba.getUint8(i+1) + rgba.getUint8(i+2) < 384) {
+                if (ink(x, top + y)) {
                   raster[y * stride + x ~/ 8] |= 128 >> (x % 8);
                 }
               }
@@ -125,7 +145,7 @@ class EdgeReceiptRenderer {
             output.add([29, 118, 48, 0, stride & 255, stride >> 8, rows, 0]);
             output.add(raster);
           }
-          output.add([27, 100, 5]);
+          output.add([27, 100, 3]);
           return output.takeBytes();
         } finally { image.dispose(); }
       } finally { codec.dispose(); }
