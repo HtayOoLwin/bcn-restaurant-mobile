@@ -1121,8 +1121,12 @@ class _CashierScreenState extends ConsumerState<CashierScreen> {
                         style: Theme.of(sheetContext).textTheme.bodySmall,
                       ),
                       const SizedBox(height: 8),
+                      if (bill.discountAmount > 0) ...[
+                    _AmountSummaryRow(label: 'Total Before Discount', value: formatMoney(bill.grandTotal + bill.discountAmount, bill.currency)),
+                    _AmountSummaryRow(label: 'Discount', value: '- ${formatMoney(bill.discountAmount, bill.currency)}', isDiscount: true),
+                  ],
                       _AmountSummaryRow(
-                        label: 'Original Total',
+                        label: bill.discountAmount > 0 ? 'Bill Total (after discount)' : 'Original Total',
                         value: formatMoney(bill.grandTotal, bill.currency),
                       ),
                       const SizedBox(height: 10),
@@ -1136,7 +1140,7 @@ class _CashierScreenState extends ConsumerState<CashierScreen> {
                         autocorrect: false,
                         enableSuggestions: false,
                         decoration: InputDecoration(
-                          labelText: 'Discount Amount',
+                          labelText: bill.discountAmount > 0 ? 'Extra Discount Amount' : 'Discount Amount',
                           hintText: '0',
                           suffixText: bill.currency,
                           border: const OutlineInputBorder(),
@@ -1646,11 +1650,13 @@ class _AmountSummaryRow extends StatelessWidget {
     required this.label,
     required this.value,
     this.emphasize = false,
+    this.isDiscount = false,
   });
 
   final String label;
   final String value;
   final bool emphasize;
+  final bool isDiscount;
 
   @override
   Widget build(BuildContext context) {
@@ -1659,10 +1665,11 @@ class _AmountSummaryRow extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label),
+          Flexible(child: Text(label, style: isDiscount ? const TextStyle(color: Colors.red, fontWeight: FontWeight.w600) : null)),
+          const SizedBox(width: 8),
           Text(
             value,
-            style: emphasize ? Theme.of(context).textTheme.titleMedium : null,
+            style: isDiscount ? const TextStyle(color: Colors.red, fontWeight: FontWeight.w600) : emphasize ? Theme.of(context).textTheme.titleMedium : null,
           ),
         ],
       ),
@@ -1757,11 +1764,15 @@ class _BillCardState extends State<_BillCard> {
                     ),
                   ),
                 const Divider(height: 12),
-                _AmountSummaryRow(label: 'Subtotal', value: formatMoney(bill.netTotal, bill.currency)),
+                _AmountSummaryRow(label: bill.discountAmount > 0 ? 'Net Subtotal (after discount)' : 'Subtotal', value: formatMoney(bill.netTotal, bill.currency)),
                 ...bill.taxes.map((tax) => _AmountSummaryRow(
                   label: tax.rate == 0 ? tax.description : '${tax.description} ${formatQuantity(tax.rate)}%',
                   value: formatMoney(tax.taxAmount, bill.currency),
                 )),
+                if (bill.discountAmount > 0) ...[
+                    _AmountSummaryRow(label: 'Total Before Discount', value: formatMoney(bill.grandTotal + bill.discountAmount, bill.currency)),
+                    _AmountSummaryRow(label: 'Discount', value: '- ${formatMoney(bill.discountAmount, bill.currency)}', isDiscount: true),
+                  ],
               ],
             ),
           ),
@@ -1855,6 +1866,13 @@ class _BillCardState extends State<_BillCard> {
                       const SizedBox(width: 12),
                     ],
                   ),
+                if (!_expanded && bill.discountAmount > 0) ...[
+                  if (bill.discountAmount > 0) ...[
+                    _AmountSummaryRow(label: 'Total Before Discount', value: formatMoney(bill.grandTotal + bill.discountAmount, bill.currency)),
+                    _AmountSummaryRow(label: 'Discount', value: '- ${formatMoney(bill.discountAmount, bill.currency)}', isDiscount: true),
+                  ],
+                  _AmountSummaryRow(label: 'Grand Total', value: formatMoney(bill.grandTotal, bill.currency), emphasize: true),
+                ],
                 if (isBilling && !_expanded) ...[
                   const SizedBox(height: 10),
                   _actionButtons(isBilling),
@@ -1914,7 +1932,7 @@ class _BillCardState extends State<_BillCard> {
                   ),
                   const Divider(height: 24),
                   _AmountSummaryRow(
-                    label: 'Subtotal',
+                    label: bill.discountAmount > 0 ? 'Net Subtotal (after discount)' : 'Subtotal',
                     value: formatMoney(bill.netTotal, bill.currency),
                   ),
                   ...bill.taxes.map(
@@ -1925,6 +1943,10 @@ class _BillCardState extends State<_BillCard> {
                       value: formatMoney(tax.taxAmount, bill.currency),
                     ),
                   ),
+                  if (bill.discountAmount > 0) ...[
+                    _AmountSummaryRow(label: 'Total Before Discount', value: formatMoney(bill.grandTotal + bill.discountAmount, bill.currency)),
+                    _AmountSummaryRow(label: 'Discount', value: '- ${formatMoney(bill.discountAmount, bill.currency)}', isDiscount: true),
+                  ],
                   const SizedBox(height: 4),
                   _AmountSummaryRow(
                     label: 'Grand Total',
