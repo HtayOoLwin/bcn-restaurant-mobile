@@ -29,7 +29,7 @@ class UsbCashierPrintService {
   static const _key = 'usb-cashier-config-v1';
 
   Future<UsbCashierConfig> load() async {
-    final raw = await storage.readOffline(_key);
+    final raw = await storage.readDeviceSetting(_key);
     if (raw == null) return const UsbCashierConfig();
     final data = jsonDecode(raw) as Map;
     return UsbCashierConfig(printer: data['printer'].toString(),
@@ -40,7 +40,7 @@ class UsbCashierPrintService {
     if (config.printer.trim().isEmpty || ![384, 576].contains(config.dots)) {
       throw const FormatException('Choose a printer and width.');
     }
-    await storage.writeOffline(_key, jsonEncode({
+    await storage.writeDeviceSetting(_key, jsonEncode({
       'printer': config.printer.trim(), 'dots': config.dots, 'hybrid': config.hybrid, 'auto_cut': config.autoCut,
     }));
   }

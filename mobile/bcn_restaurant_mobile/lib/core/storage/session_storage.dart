@@ -71,6 +71,24 @@ class SessionStorage {
     await _retry(() => _storage.write(key: '${_prefix(sid)}$key', value: value));
   });
 
+  // Printer preferences belong to this Windows user/device, not a login SID.
+  Future<String?> readDeviceSetting(String key) => _serialized(() async {
+    final deviceKey = 'device:v1:$key';
+    final saved = await _retry(() => _storage.read(key: deviceKey));
+    if (saved != null) return saved;
+    // Migrate existing settings while the original session is still available.
+    final sid = await _readSid();
+    if (sid == null || sid.isEmpty || sid == 'Guest') return null;
+    final legacy = await _retry(() => _storage.read(key: '${_prefix(sid)}$key'));
+    if (legacy != null) {
+      await _retry(() => _storage.write(key: deviceKey, value: legacy));
+    }
+    return legacy;
+  });
+
+  Future<void> writeDeviceSetting(String key, String value) => _serialized(() =>
+      _retry(() => _storage.write(key: 'device:v1:$key', value: value)));
+
   static const _tableSessionsKey = 'table-sessions:v2';
 
   // Persist all table observations in one secure-storage write.
