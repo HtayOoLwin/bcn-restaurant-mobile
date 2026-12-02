@@ -111,6 +111,7 @@ class CashierBill {
     this.offlineCashEligible = false,
     this.offlineModified = '',
     this.cashRecorded = false,
+    this.discountAmount = 0,
     required this.lastPrintStatus,
     required this.lastPrintJob,
     required this.items,
@@ -129,6 +130,7 @@ class CashierBill {
       netTotal: _asDouble(json['net_total']),
       totalTaxesAndCharges: _asDouble(json['total_taxes_and_charges']),
       grandTotal: _asDouble(json['grand_total']),
+      discountAmount: _asDouble(json['discount_amount']),
       currency: json['currency']?.toString() ?? '',
       restaurantStatus: json['restaurant_status']?.toString() ?? '',
       localPreview: json['_local_preview'] == true,
@@ -161,6 +163,7 @@ class CashierBill {
   final double netTotal;
   final double totalTaxesAndCharges;
   final double grandTotal;
+  final double discountAmount;
   final String currency;
   final String restaurantStatus;
   final bool localPreview;
