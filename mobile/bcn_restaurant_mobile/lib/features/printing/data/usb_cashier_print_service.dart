@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -293,88 +292,44 @@ class UsbCashierPrintService {
         ? (BytesBuilder(copy: false)..add(data)..add([29, 86, 66, 0])).takeBytes()
         : data;
     debugPrint('USB_RECEIPT auto cutter: ${config.autoCut}');
-    return _enqueueRaw(config.printer, payload);
-  }
-
-  static Future<void> _rawTail = Future<void>.value();
-  static Process? _rawWorker;
-  static StreamIterator<String>? _rawReplies;
-  static Timer? _rawIdle;
-
-  static Future<int> _enqueueRaw(String printer, Uint8List payload) {
-    final result = _rawTail.then((_) => _dispatchRaw(printer, payload));
-    _rawTail = result.then<void>((_) {}, onError: (Object e, StackTrace st) {});
-    return result;
-  }
-
-  static Future<void> _stopRaw() async {
-    _rawIdle?.cancel();
-    final worker = _rawWorker;
-    final replies = _rawReplies;
-    _rawWorker = null;
-    _rawReplies = null;
-    worker?.kill();
-    if (replies != null) await replies.cancel();
-  }
-
-  static Future<String> _reply(Duration timeout) async {
-    final replies = _rawReplies!;
-    if (!await replies.moveNext().timeout(timeout)) {
-      throw StateError('USB print worker exited.');
+    final scriptBytes = ByteData(_rawScript.length * 2);
+    for (var i = 0; i < _rawScript.length; i++) {
+      scriptBytes.setUint16(i * 2, _rawScript.codeUnitAt(i), Endian.little);
     }
-    return replies.current;
-  }
-
-  static Future<int> _dispatchRaw(String printer, Uint8List payload) async {
-    _rawIdle?.cancel();
+    // Use a temporary request file rather than the stdin pipe.
     final directory = await Directory.systemTemp.createTemp('bcn-usb-');
+    Process? process;
     try {
-      if (_rawWorker == null) {
-        final timer = Stopwatch()..start();
-        final scriptBytes = ByteData(_rawScript.length * 2);
-        for (var i = 0; i < _rawScript.length; i++) {
-          scriptBytes.setUint16(i * 2, _rawScript.codeUnitAt(i), Endian.little);
-        }
-        final worker = await Process.start('powershell.exe', [
-          '-NoProfile', '-NonInteractive', '-EncodedCommand',
-          base64Encode(scriptBytes.buffer.asUint8List()),
-        ]);
-        _rawWorker = worker;
-        _rawReplies = StreamIterator(worker.stdout.transform(utf8.decoder).transform(const LineSplitter()));
-        unawaited(worker.stderr.drain<void>());
-        if (await _reply(const Duration(seconds: 20)) != 'READY') {
-          throw StateError('USB print worker did not initialize.');
-        }
-        debugPrint('USB_PRINT PERF RAW worker startup: ${timer.elapsedMilliseconds} ms');
-      } else {
-        debugPrint('USB_PRINT PERF RAW worker reused');
-      }
       final request = File('${directory.path}${Platform.pathSeparator}request.json');
       await request.writeAsString(jsonEncode({
-        'printer': printer, 'data': base64Encode(payload),
+        'printer': config.printer, 'data': base64Encode(payload),
       }), flush: true);
-      // Only the short file path crosses stdin, never the receipt bitmap.
-      _rawWorker!.stdin.writeln(base64Encode(utf8.encode(request.path)));
-      await _rawWorker!.stdin.flush().timeout(const Duration(seconds: 5));
-      final response = jsonDecode(await _reply(const Duration(seconds: 45))) as Map;
-      final job = response['job'];
-      if (job is! int || job <= 0) {
-        throw StateError('USB print not confirmed: ${response['error']}');
+      final worker = await Process.start('powershell.exe', [
+        '-NoProfile', '-NonInteractive', '-EncodedCommand',
+        base64Encode(scriptBytes.buffer.asUint8List()),
+      ], environment: {'BCN_USB_REQUEST_FILE': request.path});
+      process = worker;
+      final results = await Future.wait<Object>([
+        worker.exitCode,
+        worker.stdout.transform(systemEncoding.decoder).join(),
+        worker.stderr.transform(systemEncoding.decoder).join(),
+      ], eagerError: true).timeout(const Duration(seconds: 45));
+      final code = results[0] as int;
+      final out = results[1] as String;
+      final err = results[2] as String;
+      final job = int.tryParse(out.trim());
+      if (code != 0 || job == null || job <= 0) {
+        throw StateError('USB print not confirmed: $err $out');
       }
       return job;
-    } catch (_) {
-      await _stopRaw();
-      rethrow; // Never automatically resend a possibly accepted receipt.
+    } catch (error) {
+      process?.kill();
+      rethrow;
     } finally {
       try {
         await directory.delete(recursive: true);
       } on FileSystemException catch (error) {
         debugPrint('USB_RECEIPT temporary file cleanup: $error');
-      }
-      if (_rawWorker != null) {
-        _rawIdle = Timer(const Duration(minutes: 2), () {
-          _rawTail = _rawTail.then((_) => _stopRaw());
-        });
       }
     }
   }
@@ -382,8 +337,9 @@ class UsbCashierPrintService {
   static const _rawScript = r'''
 $ErrorActionPreference = 'Stop'
 try {
-  [Console]::InputEncoding = [System.Text.Encoding]::UTF8
-  [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+  $request = Get-Content -LiteralPath $env:BCN_USB_REQUEST_FILE -Raw -Encoding UTF8 | ConvertFrom-Json
+  $queue = Get-Printer -Name ([string]$request.printer)
+  if ($queue.PortName -notmatch '^USB[0-9]+$') { throw 'Select a USB printer queue.' }
   Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
@@ -428,19 +384,7 @@ public static class BcnRawPrinter {
  }
 }
 "@
-  [Console]::WriteLine('READY')
-  while ($null -ne ($line = [Console]::ReadLine())) {
-    try {
-      $path = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line))
-      $request = Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json
-      $queue = Get-Printer -Name ([string]$request.printer)
-      if ($queue.PortName -notmatch '^USB[0-9]+$') { throw 'Select a USB printer queue.' }
-      $job = [BcnRawPrinter]::Print([string]$request.printer, [Convert]::FromBase64String([string]$request.data))
-      [Console]::WriteLine((@{job=$job} | ConvertTo-Json -Compress))
-    } catch {
-      [Console]::WriteLine((@{error=$_.Exception.Message} | ConvertTo-Json -Compress))
-    }
-  }
+  [BcnRawPrinter]::Print([string]$request.printer, [Convert]::FromBase64String([string]$request.data))
 } catch {
   [Console]::Error.WriteLine($_.Exception.Message)
   exit 1
