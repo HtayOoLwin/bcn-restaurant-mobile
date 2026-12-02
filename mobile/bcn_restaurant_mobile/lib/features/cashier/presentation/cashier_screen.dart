@@ -1764,15 +1764,15 @@ class _BillCardState extends State<_BillCard> {
                     ),
                   ),
                 const Divider(height: 12),
-                _AmountSummaryRow(label: bill.discountAmount > 0 ? 'Net Subtotal (after discount)' : 'Subtotal', value: formatMoney(bill.netTotal, bill.currency)),
-                ...bill.taxes.map((tax) => _AmountSummaryRow(
-                  label: tax.rate == 0 ? tax.description : '${tax.description} ${formatQuantity(tax.rate)}%',
-                  value: formatMoney(tax.taxAmount, bill.currency),
-                )),
                 if (bill.discountAmount > 0) ...[
                     _AmountSummaryRow(label: 'Total Before Discount', value: formatMoney(bill.grandTotal + bill.discountAmount, bill.currency)),
                     _AmountSummaryRow(label: 'Discount', value: '- ${formatMoney(bill.discountAmount, bill.currency)}', isDiscount: true),
                   ],
+                _AmountSummaryRow(label: bill.discountAmount > 0 ? 'Net Subtotal (After Discount)' : 'Subtotal', value: formatMoney(bill.netTotal, bill.currency)),
+                ...bill.taxes.map((tax) => _AmountSummaryRow(
+                  label: tax.rate == 0 ? tax.description : '${tax.description} ${formatQuantity(tax.rate)}%',
+                  value: formatMoney(tax.taxAmount, bill.currency),
+                )),
               ],
             ),
           ),
@@ -1931,8 +1931,12 @@ class _BillCardState extends State<_BillCard> {
                     ),
                   ),
                   const Divider(height: 24),
+                  if (bill.discountAmount > 0) ...[
+                    _AmountSummaryRow(label: 'Total Before Discount', value: formatMoney(bill.grandTotal + bill.discountAmount, bill.currency)),
+                    _AmountSummaryRow(label: 'Discount', value: '- ${formatMoney(bill.discountAmount, bill.currency)}', isDiscount: true),
+                  ],
                   _AmountSummaryRow(
-                    label: bill.discountAmount > 0 ? 'Net Subtotal (after discount)' : 'Subtotal',
+                    label: bill.discountAmount > 0 ? 'Net Subtotal (After Discount)' : 'Subtotal',
                     value: formatMoney(bill.netTotal, bill.currency),
                   ),
                   ...bill.taxes.map(
@@ -1943,10 +1947,6 @@ class _BillCardState extends State<_BillCard> {
                       value: formatMoney(tax.taxAmount, bill.currency),
                     ),
                   ),
-                  if (bill.discountAmount > 0) ...[
-                    _AmountSummaryRow(label: 'Total Before Discount', value: formatMoney(bill.grandTotal + bill.discountAmount, bill.currency)),
-                    _AmountSummaryRow(label: 'Discount', value: '- ${formatMoney(bill.discountAmount, bill.currency)}', isDiscount: true),
-                  ],
                   const SizedBox(height: 4),
                   _AmountSummaryRow(
                     label: 'Grand Total',

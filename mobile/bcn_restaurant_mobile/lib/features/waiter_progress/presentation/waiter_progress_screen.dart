@@ -694,30 +694,6 @@ class _ProgressCardState extends State<_ProgressCard> {
                     ),
                   ),
                 Divider(height: widget.desktopDetails ? 10 : 20),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(widget.order.localPreview ? 'Server Subtotal' : widget.order.discountAmount > 0 ? 'Net Subtotal (after discount)' : 'Subtotal'),
-                    Text(formatMoney(widget.order.netTotal, widget.order.currency)),
-                  ],
-                ),
-                if (widget.order.pendingAmount > 0)
-                  Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                    const Text('Offline additions (before tax)'),
-                    Text(formatMoney(widget.order.pendingAmount, widget.order.currency)),
-                  ]),
-                for (final rawTax in widget.order.taxes)
-                  if (rawTax is Map && ((rawTax['amount'] as num?) ?? 0).abs() > 0.00001)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(rawTax['label']?.toString() ?? 'Tax'),
-                          Text(formatMoney((rawTax['amount'] as num?) ?? 0, widget.order.currency)),
-                        ],
-                      ),
-                    ),
                 if (widget.order.discountAmount > 0) ...[
                   const SizedBox(height: 6),
                   Row(
@@ -740,6 +716,30 @@ class _ProgressCardState extends State<_ProgressCard> {
                     ],
                   ),
                 ],
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(widget.order.localPreview ? 'Server Subtotal' : widget.order.discountAmount > 0 ? 'Net Subtotal (After Discount)' : 'Subtotal'),
+                    Text(formatMoney(widget.order.netTotal, widget.order.currency)),
+                  ],
+                ),
+                if (widget.order.pendingAmount > 0)
+                  Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                    const Text('Offline additions (before tax)'),
+                    Text(formatMoney(widget.order.pendingAmount, widget.order.currency)),
+                  ]),
+                for (final rawTax in widget.order.taxes)
+                  if (rawTax is Map && ((rawTax['amount'] as num?) ?? 0).abs() > 0.00001)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(rawTax['label']?.toString() ?? 'Tax'),
+                          Text(formatMoney((rawTax['amount'] as num?) ?? 0, widget.order.currency)),
+                        ],
+                      ),
+                    ),
                 Divider(height: widget.desktopDetails ? 10 : 16),
                 Container(
                   padding: widget.desktopDetails ? const EdgeInsets.symmetric(horizontal: 10, vertical: 8) : EdgeInsets.zero,
