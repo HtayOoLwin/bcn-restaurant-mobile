@@ -47,7 +47,9 @@ class UsbCashierPrintService {
     final result = await Process.run('powershell.exe', [
       '-NoProfile', '-NonInteractive', '-Command',
       r'$ErrorActionPreference="Stop"; Get-Printer | Where-Object {$_.PortName -match "^USB[0-9]+$"} | Select-Object -ExpandProperty Name',
-    ]);
+    ]).timeout(const Duration(seconds: 15), onTimeout: () {
+      throw StateError('Windows USB printer detection timed out.');
+    });
     if (result.exitCode != 0) throw StateError(result.stderr.toString());
     return result.stdout.toString().split(RegExp(r'\r?\n'))
         .map((name) => name.trim()).where((name) => name.isNotEmpty).toList();
@@ -122,14 +124,20 @@ class UsbCashierPrintService {
       '${_number(qty)} ${_clean(uom)} x ${_number(rate)} = ${_number(amount)}';
 
   Future<int> _print(String order, List<String> lines, {bool reprint = false}) async {
-    if (!_busy.add(order)) throw StateError('Receipt is already being sent.');
+    if (!_busy.add(order)) {
+      throw StateError('Another receipt request for this order is still running. '
+          'Wait for its result and check the Windows print queue before reprinting.');
+    }
     try {
       final key = 'usb-receipt-v1:$order';
       if (!reprint && await storage.readOffline(key) != null) {
         throw StateError('Receipt was previously sent or outcome is unknown. Check the queue before explicit Reprint.');
       }
       final config = await load();
-      final data = await _encode(lines, config.dots);
+      final data = await _encode(lines, config.dots).timeout(
+        const Duration(seconds: 30),
+        onTimeout: () => throw StateError('Receipt rendering timed out before printing.'),
+      );
       if (!(await printers()).contains(config.printer)) {
         throw StateError('Configured USB printer is not installed.');
       }
@@ -213,16 +221,28 @@ class UsbCashierPrintService {
     ]);
     final output = process.stdout.transform(systemEncoding.decoder).join();
     final errors = process.stderr.transform(systemEncoding.decoder).join();
-    process.stdin.writeln(jsonEncode({'printer': config.printer,
-      'data': base64Encode(data)}));
-    await process.stdin.close();
-    final code = await process.exitCode.timeout(const Duration(seconds: 45),
+    // Bound the entire transfer, including stdin flush and pipe reads.
+    // Large raster receipts can otherwise hang before exitCode is awaited.
+    final results = await Future.wait<Object>([
+      () async {
+        process.stdin.writeln(jsonEncode({'printer': config.printer,
+          'data': base64Encode(data)}));
+        await process.stdin.close();
+        return await process.exitCode;
+      }(),
+      output,
+      errors,
+    ], eagerError: true).timeout(const Duration(seconds: 45),
         onTimeout: () {
       process.kill();
       throw StateError('USB spooler timeout. Result unknown; check queue.');
+    }).catchError((Object error) {
+      process.kill();
+      throw error;
     });
-    final out = await output;
-    final err = await errors;
+    final code = results[0] as int;
+    final out = results[1] as String;
+    final err = results[2] as String;
     final job = int.tryParse(out.trim());
     if (code != 0 || job == null || job <= 0) {
       throw StateError('USB print not confirmed: $err $out');
