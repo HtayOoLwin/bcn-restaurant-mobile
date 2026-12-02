@@ -103,6 +103,7 @@ class WaiterProgressOrder {
     required this.netTotal,
     required this.taxesTotal,
     required this.grandTotal,
+    this.discountAmount = 0,
     required this.currency,
     required this.taxes,
     this.roomPreview,
@@ -135,6 +136,7 @@ class WaiterProgressOrder {
       netTotal: number('net_total'),
       taxesTotal: number('total_taxes_and_charges'),
       grandTotal: number('grand_total'),
+      discountAmount: number('discount_amount'),
       currency: json['currency']?.toString() ?? 'MMK',
       taxes: json['taxes'] as List? ?? const [],
       localPreview: json['_local_preview'] == true,
@@ -161,6 +163,7 @@ class WaiterProgressOrder {
   final double netTotal;
   final double taxesTotal;
   final double grandTotal;
+  final double discountAmount;
   final String currency;
   final WaiterRoomPreview? roomPreview;
   final bool localPreview;

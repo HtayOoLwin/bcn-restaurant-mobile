@@ -697,7 +697,7 @@ class _ProgressCardState extends State<_ProgressCard> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(widget.order.localPreview ? 'Server Subtotal' : 'Subtotal'),
+                    Text(widget.order.localPreview ? 'Server Subtotal' : widget.order.discountAmount > 0 ? 'Net Subtotal (after discount)' : 'Subtotal'),
                     Text(formatMoney(widget.order.netTotal, widget.order.currency)),
                   ],
                 ),
@@ -718,6 +718,28 @@ class _ProgressCardState extends State<_ProgressCard> {
                         ],
                       ),
                     ),
+                if (widget.order.discountAmount > 0) ...[
+                  const SizedBox(height: 6),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('Total Before Discount'),
+                      Text(formatMoney(
+                        widget.order.grandTotal + widget.order.discountAmount,
+                        widget.order.currency,
+                      )),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('Discount', style: TextStyle(color: Colors.red, fontWeight: FontWeight.w600)),
+                      Text('- ${formatMoney(widget.order.discountAmount, widget.order.currency)}',
+                        style: const TextStyle(color: Colors.red, fontWeight: FontWeight.w600)),
+                    ],
+                  ),
+                ],
                 Divider(height: widget.desktopDetails ? 10 : 16),
                 Container(
                   padding: widget.desktopDetails ? const EdgeInsets.symmetric(horizontal: 10, vertical: 8) : EdgeInsets.zero,

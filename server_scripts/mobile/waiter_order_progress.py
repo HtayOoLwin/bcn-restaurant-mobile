@@ -56,6 +56,7 @@ orders = frappe.get_all(
         "customer_name",
         "creation",
         "grand_total",
+        "discount_amount",
         "net_total",
         "total_taxes_and_charges",
         "currency",
@@ -213,6 +214,9 @@ for order in orders:
             "customer": order.customer,
             "customer_name": order.customer_name or order.customer,
             "creation": order.creation,
+            "discount_amount": float(
+                (preview_doc.discount_amount if room_preview else order.discount_amount) or 0
+            ),
             "grand_total": float(
                 preview_doc.grand_total if room_preview else order.grand_total or 0
             ),
