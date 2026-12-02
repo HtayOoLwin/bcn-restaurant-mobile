@@ -1,5 +1,7 @@
 import '../../../core/router/app_router.dart' show DesktopConnectionStatus;
 import 'dart:async';
+import 'dart:io';
+import '../../printing/data/usb_cashier_print_service.dart';
 import 'dart:convert';
 import 'dart:math';
 
@@ -407,6 +409,24 @@ class _CashierScreenState extends ConsumerState<CashierScreen> {
     setState(() => _pendingPrintSalesOrders.add(salesOrder));
 
     try {
+      if (Platform.isWindows) {
+        try {
+          final job = await ref.read(usbCashierPrintProvider).printOnline(salesOrder);
+          if (!mounted || !context.mounted) return;
+          setState(() => _receiptsPendingPrint.remove(salesOrder));
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text('USB job $job accepted by Windows. Check receipt.')));
+        } catch (error) {
+          if (!mounted || !context.mounted) return;
+          setState(() => _receiptsPendingPrint.add(salesOrder));
+          await showDialog<void>(context: context, builder: (dialogContext) => AlertDialog(
+            title: const Text('USB receipt not confirmed'),
+            content: Text('$error\nPayment is complete. Do not pay again. Check the Windows queue before reprinting.'),
+            actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('OK'))],
+          ));
+        }
+        return;
+      }
       while (mounted && context.mounted) {
         final requestId = _retryPrintRequestIds[salesOrder] ??
             ref.read(cashierPrintRequestIdFactoryProvider)();
@@ -1347,6 +1367,35 @@ class _CashierScreenState extends ConsumerState<CashierScreen> {
                                       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(creditFlow
                                         ? 'Credit checkout recorded locally. Pending sync.'
                                         : 'Payment recorded locally. Pending sync · Change ${formatMoney(change, bill.currency)}')));
+                                    }
+                                    if (Platform.isWindows && context.mounted) {
+                                      final printReceipt = await showDialog<bool>(
+                                        context: context,
+                                        builder: (dialogContext) => AlertDialog(
+                                          title: const Text('Print offline receipt?'),
+                                          content: const Text('Payment is saved locally. Print a pending-sync receipt?'),
+                                          actions: [
+                                            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('No')),
+                                            FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Yes, Print')),
+                                          ],
+                                        ),
+                                      );
+                                      if (printReceipt == true && mounted && context.mounted) {
+                                        try {
+                                          final job = await ref.read(usbCashierPrintProvider).printOffline(
+                                            bill, tenders, credit: creditAmount, change: change,
+                                            creditCustomer: creditSelected ? offlineCreditCustomer : null);
+                                          if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                                            content: Text('USB job $job accepted. Check receipt.')));
+                                        } catch (error) {
+                                          if (context.mounted) await showDialog<void>(context: context,
+                                            builder: (dialogContext) => AlertDialog(
+                                              title: const Text('Offline receipt not confirmed'),
+                                              content: Text('$error\nPayment is saved. Do not collect again. Check queue; reprint after sync.'),
+                                              actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('OK'))],
+                                            ));
+                                        }
+                                      }
                                     }
                                     return;
                                   }

@@ -1,5 +1,7 @@
 import '../../../core/router/app_router.dart' show DesktopConnectionStatus;
 import 'dart:math';
+import 'dart:io';
+import '../../printing/data/usb_cashier_print_service.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -40,6 +42,23 @@ class _CashierDailyReportScreenState extends ConsumerState<CashierDailyReportScr
     final requestId = _unconfirmedRequestIds[invoiceName] ?? _newPrintRequestId();
 
     try {
+      if (Platform.isWindows) {
+        final confirm = await showDialog<bool>(context: context, builder: (dialogContext) => AlertDialog(
+          title: const Text('Reprint USB receipt?'),
+          content: const Text('Check the previous receipt and Windows print queue first. This creates another physical copy.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Reprint')),
+          ],
+        ));
+        if (confirm != true || !mounted) return;
+        final job = await ref.read(usbCashierPrintProvider).printOnline(
+          salesOrder, expectedInvoice: invoiceName, reprint: true);
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('USB reprint job $job accepted by Windows. Check receipt.')));
+        return;
+      }
       final result = await ref.read(androidPrintRepositoryProvider).requestCashierBill(
         salesOrder: salesOrder,
         requestId: requestId,

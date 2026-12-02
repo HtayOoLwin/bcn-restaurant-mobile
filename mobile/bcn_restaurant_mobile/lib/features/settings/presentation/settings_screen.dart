@@ -1,3 +1,5 @@
+import 'dart:io';
+import '../../printing/presentation/usb_cashier_settings_screen.dart';
 import '../../../core/router/app_router.dart' show DesktopConnectionStatus;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -30,6 +32,9 @@ class SettingsScreen extends ConsumerWidget {
       showPrinterSetup: bootstrap?.permissions.canViewPrintStatus == true,
       onPrinterSetup: () => context.push('/printer-settings'),
       onLocalPrinterSetup: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LocalPrintSettingsScreen())),
+      onUsbCashierSetup: Platform.isWindows && bootstrap?.permissions.cashier == true
+          ? () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const UsbCashierSettingsScreen()))
+          : null,
       onLogout: () => ref.read(authControllerProvider.notifier).logout(),
     );
   }
@@ -45,6 +50,7 @@ class SettingsView extends StatelessWidget {
     required this.showPrinterSetup,
     required this.onPrinterSetup,
     this.onLocalPrinterSetup,
+    this.onUsbCashierSetup,
     required this.onLogout,
   });
 
@@ -55,6 +61,7 @@ class SettingsView extends StatelessWidget {
   final bool showPrinterSetup;
   final VoidCallback onPrinterSetup;
   final VoidCallback? onLocalPrinterSetup;
+  final VoidCallback? onUsbCashierSetup;
   final VoidCallback onLogout;
 
   @override
@@ -116,6 +123,11 @@ class SettingsView extends StatelessWidget {
                         title: 'Server URL',
                         subtitle: serverUrl,
                       ),
+                      if (onUsbCashierSetup != null) ...[
+                        const Divider(height: 1, indent: 72),
+                        _SettingsTile(icon: Icons.usb, title: 'Cashier USB Printer',
+                          subtitle: 'Windows ESC/POS RAW receipt printing', onTap: onUsbCashierSetup),
+                      ],
                       if (onLocalPrinterSetup != null) ...[
                         const Divider(height: 1, indent: 72),
                         _SettingsTile(icon: Icons.wifi, title: 'Local Printer Settings',

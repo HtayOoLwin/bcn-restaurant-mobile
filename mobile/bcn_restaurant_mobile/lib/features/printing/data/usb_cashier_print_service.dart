@@ -1,0 +1,289 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/network/api_client.dart';
+import '../../../core/storage/session_storage.dart';
+import '../../auth/presentation/auth_controller.dart';
+import '../../cashier/domain/cashier_models.dart';
+
+final usbCashierPrintProvider = Provider<UsbCashierPrintService>((ref) =>
+    UsbCashierPrintService(ref.watch(sessionStorageProvider), ref.watch(apiClientProvider)));
+
+class UsbCashierConfig {
+  const UsbCashierConfig({this.printer = 'APC307-9616', this.dots = 576});
+  final String printer;
+  final int dots;
+}
+
+class UsbCashierPrintService {
+  UsbCashierPrintService(this.storage, this.api);
+  final SessionStorage storage;
+  final ApiClient api;
+  static final Set<String> _busy = {};
+  static const _key = 'usb-cashier-config-v1';
+
+  Future<UsbCashierConfig> load() async {
+    final raw = await storage.readOffline(_key);
+    if (raw == null) return const UsbCashierConfig();
+    final data = jsonDecode(raw) as Map;
+    return UsbCashierConfig(printer: data['printer'].toString(),
+        dots: data['dots'] == 384 ? 384 : 576);
+  }
+
+  Future<void> save(UsbCashierConfig config) async {
+    if (config.printer.trim().isEmpty || ![384, 576].contains(config.dots)) {
+      throw const FormatException('Choose a printer and width.');
+    }
+    await storage.writeOffline(_key, jsonEncode({
+      'printer': config.printer.trim(), 'dots': config.dots,
+    }));
+  }
+
+  Future<List<String>> printers() async {
+    if (!Platform.isWindows) return [];
+    final result = await Process.run('powershell.exe', [
+      '-NoProfile', '-NonInteractive', '-Command',
+      r'$ErrorActionPreference="Stop"; Get-Printer | Where-Object {$_.PortName -match "^USB[0-9]+$"} | Select-Object -ExpandProperty Name',
+    ]);
+    if (result.exitCode != 0) throw StateError(result.stderr.toString());
+    return result.stdout.toString().split(RegExp(r'\r?\n'))
+        .map((name) => name.trim()).where((name) => name.isNotEmpty).toList();
+  }
+
+  Future<int> testPrint(UsbCashierConfig config) async => _send(config,
+      await _encode(['BCN RESTAURANT', 'APC307 USB RAW TEST',
+        '--------------------------------', 'Item A       5,000', 'Item B       3,000',
+        'TOTAL        8,000', 'END OF RECEIPT'], config.dots));
+
+  Future<int> printOnline(String order, {String? expectedInvoice, bool reprint = false}) async {
+    final data = await api.postMethod('bcn_cashier_receipt_data',
+        data: {'sales_order': order});
+    if (data is! Map || data['sales_order'] != order ||
+        (data['sales_invoice']?.toString() ?? '').isEmpty ||
+        (expectedInvoice != null && data['sales_invoice'] != expectedInvoice)) {
+      throw StateError('Invalid submitted invoice response.');
+    }
+    return _print(order, [
+      if (reprint) 'REPRINT',
+      _clean(data['company']), 'SALES RECEIPT',
+      'Invoice: '+_clean(data['sales_invoice']),
+      'Order: '+_clean(order),
+      'Customer: '+_clean(data['customer']),
+      'Date: '+_clean(data['posting_date']),
+      '--------------------------------',
+      for (final item in data['items'] as List) ...[
+        _clean(item['item_name']),
+        _item(item['qty'], item['uom'], item['rate'], item['amount']),
+      ],
+      '--------------------------------',
+      'Net total: '+_number(data['net_total']),
+      'Taxes / charges: '+_number(data['total_taxes_and_charges']),
+      if (_number(data['discount_amount']) != '0')
+        'Invoice discount: '+_number(data['discount_amount']),
+      'TOTAL: '+_number(data['total'])+' '+_clean(data['currency']),
+      'Outstanding: '+_number(data['outstanding_amount']),
+      'Thank You!',
+    ], reprint: reprint);
+  }
+
+  Future<int> printOffline(CashierBill bill, List<CashierPaymentTender> tenders,
+      {required double credit, required double change, String? creditCustomer}) =>
+      _print(bill.salesOrder, [
+        'RESTAURANT RECEIPT', 'OFFLINE - PENDING SYNC',
+        'Order: '+_clean(bill.salesOrder),
+        'Customer: '+_clean(bill.customerName),
+        if (creditCustomer != null) 'Credit customer: '+_clean(creditCustomer),
+        'Date: '+DateTime.now().toLocal().toString(),
+        '--------------------------------',
+        for (final item in bill.items) ...[
+          _clean(item.itemName), _item(item.qty, item.uom, item.rate, item.amount),
+        ],
+        '--------------------------------',
+        'Net total: '+_number(bill.netTotal),
+        'Taxes / charges: '+_number(bill.totalTaxesAndCharges),
+        'TOTAL: '+_number(bill.grandTotal)+' '+_clean(bill.currency),
+        for (final tender in tenders)
+          _clean(tender.modeOfPayment)+': '+_number(tender.amount),
+        if (credit > 0) 'Credit: '+_number(credit),
+        if (change > 0) 'Change: '+_number(change),
+        'Thank You!',
+      ]);
+
+  static String _clean(Object? value) => (value?.toString() ?? '')
+      .replaceAll(RegExp(r'[\x00-\x1f\x7f]'), ' ');
+  static String _number(Object? value) {
+    final n = num.tryParse(value.toString()) ?? 0;
+    return n == n.roundToDouble() ? n.toStringAsFixed(0) : n.toStringAsFixed(2);
+  }
+  static String _item(Object? qty, Object? uom, Object? rate, Object? amount) =>
+      _number(qty)+' '+_clean(uom)+' x '+_number(rate)+' = '+_number(amount);
+
+  Future<int> _print(String order, List<String> lines, {bool reprint = false}) async {
+    if (!_busy.add(order)) throw StateError('Receipt is already being sent.');
+    try {
+      final key = 'usb-receipt-v1:$order';
+      if (!reprint && await storage.readOffline(key) != null) {
+        throw StateError('Receipt was previously sent or outcome is unknown. Check the queue before explicit Reprint.');
+      }
+      final config = await load();
+      final data = await _encode(lines, config.dots);
+      if (!(await printers()).contains(config.printer)) {
+        throw StateError('Configured USB printer is not installed.');
+      }
+      // Persist before dispatch; a timeout or restart must not auto-reprint.
+      if (!reprint) await storage.writeOffline(key, 'dispatching');
+      final job = await _send(config, data);
+      if (!reprint) await storage.writeOffline(key, 'spooled:$job');
+      return job;
+    } finally {
+      _busy.remove(order);
+    }
+  }
+
+  static Future<Uint8List> _encode(List<String> lines, int width) async {
+    final bytes = BytesBuilder(copy: false)..add([27, 64]);
+    if (lines.every((line) => line.codeUnits.every((c) => c >= 32 && c <= 126))) {
+      final columns = width == 384 ? 32 : 48;
+      for (final line in lines) {
+        for (var start = 0; start < line.length; start += columns) {
+          final end = (start + columns).clamp(0, line.length).toInt();
+          bytes.add(ascii.encode(line.substring(start, end)));
+          bytes.addByte(10);
+        }
+        if (line.isEmpty) bytes.addByte(10);
+      }
+    } else {
+      for (final line in lines) {
+        final painter = TextPainter(
+          text: TextSpan(text: line, style: const TextStyle(
+            color: Colors.black, fontSize: 24,
+            fontFamilyFallback: ['Myanmar Text', 'Noto Sans Myanmar'])),
+          textDirection: TextDirection.ltr,
+        )..layout(maxWidth: width.toDouble() - 16);
+        final height = painter.height.ceil() + 8;
+        if (height > 2048) {
+          painter.dispose();
+          throw StateError('Receipt line is too long.');
+        }
+        final recorder = ui.PictureRecorder();
+        final canvas = Canvas(recorder);
+        canvas.drawColor(Colors.white, BlendMode.src);
+        painter.paint(canvas, const Offset(8, 4));
+        final picture = recorder.endRecording();
+        final image = await picture.toImage(width, height);
+        try {
+          final pixels = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+          if (pixels == null) throw StateError('Cannot render receipt.');
+          final stride = width ~/ 8;
+          final raster = Uint8List(stride * height);
+          for (var y = 0; y < height; y++) {
+            for (var x = 0; x < width; x++) {
+              final i = (y * width + x) * 4;
+              if (pixels.getUint8(i) + pixels.getUint8(i+1) + pixels.getUint8(i+2) < 384) {
+                raster[y * stride + x ~/ 8] |= 128 >> (x % 8);
+              }
+            }
+          }
+          bytes.add([29, 118, 48, 0, stride & 255, stride >> 8,
+            height & 255, height >> 8]);
+          bytes.add(raster);
+        } finally {
+          image.dispose();
+          picture.dispose();
+          painter.dispose();
+        }
+      }
+    }
+    bytes.add([27, 100, 5]);
+    return bytes.takeBytes();
+  }
+
+  Future<int> _send(UsbCashierConfig config, Uint8List data) async {
+    if (!Platform.isWindows) throw UnsupportedError('Windows USB printing only.');
+    final scriptBytes = ByteData(_rawScript.length * 2);
+    for (var i = 0; i < _rawScript.length; i++) {
+      scriptBytes.setUint16(i * 2, _rawScript.codeUnitAt(i), Endian.little);
+    }
+    final process = await Process.start('powershell.exe', [
+      '-NoProfile', '-NonInteractive', '-EncodedCommand',
+      base64Encode(scriptBytes.buffer.asUint8List()),
+    ]);
+    final output = process.stdout.transform(systemEncoding.decoder).join();
+    final errors = process.stderr.transform(systemEncoding.decoder).join();
+    process.stdin.writeln(jsonEncode({'printer': config.printer,
+      'data': base64Encode(data)}));
+    await process.stdin.close();
+    final code = await process.exitCode.timeout(const Duration(seconds: 45),
+        onTimeout: () {
+      process.kill();
+      throw StateError('USB spooler timeout. Result unknown; check queue.');
+    });
+    final out = await output;
+    final err = await errors;
+    final job = int.tryParse(out.trim());
+    if (code != 0 || job == null || job <= 0) {
+      throw StateError('USB print not confirmed: $err $out');
+    }
+    return job;
+  }
+
+  static const _rawScript = r'''
+$ErrorActionPreference = 'Stop'
+try {
+  $request = [Console]::In.ReadToEnd() | ConvertFrom-Json
+  $queue = Get-Printer -Name ([string]$request.printer)
+  if ($queue.PortName -notmatch '^USB[0-9]+$') { throw 'Select a USB printer queue.' }
+  Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+using System.ComponentModel;
+public static class BcnRawPrinter {
+ [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)]
+ public class DocInfo {
+  public string name = "BCN Cashier Receipt";
+  public string output = null;
+  public string type = "RAW";
+ }
+ [DllImport("winspool.drv", EntryPoint="OpenPrinterW", CharSet=CharSet.Unicode, SetLastError=true)]
+ static extern bool OpenPrinter(string name, out IntPtr h, IntPtr defaults);
+ [DllImport("winspool.drv", EntryPoint="StartDocPrinterW", CharSet=CharSet.Unicode, SetLastError=true)]
+ static extern int StartDocPrinter(IntPtr h, int level, [In] DocInfo info);
+ [DllImport("winspool.drv", SetLastError=true)] static extern bool StartPagePrinter(IntPtr h);
+ [DllImport("winspool.drv", SetLastError=true)] static extern bool WritePrinter(IntPtr h, byte[] data, int size, out int written);
+ [DllImport("winspool.drv", SetLastError=true)] static extern bool EndPagePrinter(IntPtr h);
+ [DllImport("winspool.drv", SetLastError=true)] static extern bool EndDocPrinter(IntPtr h);
+ [DllImport("winspool.drv", SetLastError=true)] static extern bool AbortPrinter(IntPtr h);
+ [DllImport("winspool.drv", SetLastError=true)] static extern bool ClosePrinter(IntPtr h);
+ public static int Print(string name, byte[] data) {
+  IntPtr h;
+  if (!OpenPrinter(name, out h, IntPtr.Zero)) throw new Win32Exception();
+  bool active = false;
+  try {
+   int job = StartDocPrinter(h, 1, new DocInfo());
+   if (job == 0) throw new Win32Exception();
+   active = true;
+   if (!StartPagePrinter(h)) throw new Win32Exception();
+   int written;
+   if (!WritePrinter(h, data, data.Length, out written)) throw new Win32Exception();
+   if (written != data.Length) throw new Exception("Incomplete RAW write");
+   if (!EndPagePrinter(h)) throw new Win32Exception();
+   if (!EndDocPrinter(h)) throw new Win32Exception();
+   active = false;
+   return job;
+  } finally {
+   if (active) AbortPrinter(h);
+   ClosePrinter(h);
+  }
+ }
+}
+"@
+  [BcnRawPrinter]::Print([string]$request.printer, [Convert]::FromBase64String([string]$request.data))
+} catch {
+  [Console]::Error.WriteLine($_.Exception.Message)
+  exit 1
+}
+''';
+}
