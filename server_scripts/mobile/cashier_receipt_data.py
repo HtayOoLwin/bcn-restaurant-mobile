@@ -1,10 +1,10 @@
 # Server Script API: bcn_cashier_receipt_data
 # Read-only receipt data for Windows USB printing.
-POS_PROFILE = "DMT"
+POS_PROFILE = "HPT"
 profile = frappe.get_doc("POS Profile", POS_PROFILE)
 COMPANY = (profile.company or "").strip()
 if not COMPANY:
-    frappe.throw("POS Profile DMT must have a Company")
+    frappe.throw("POS Profile HPT must have a Company")
 
 user = frappe.session.user
 if not user or user == "Guest":
@@ -29,7 +29,7 @@ order = frappe.get_doc("Sales Order", sales_order)
 if order.company != COMPANY:
     frappe.throw(
         "Sales Order Company (" + str(order.company)
-        + ") does not match POS Profile DMT Company (" + COMPANY + ")"
+        + ") does not match POS Profile HPT Company (" + COMPANY + ")"
     )
 if order.docstatus != 1 or order.custom_restaurant_status != "Closed":
     frappe.throw(
