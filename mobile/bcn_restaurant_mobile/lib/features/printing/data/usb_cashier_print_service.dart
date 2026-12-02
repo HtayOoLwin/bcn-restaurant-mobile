@@ -434,14 +434,7 @@ public static class BcnRawPrinter {
       $path = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line))
       $request = Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json
       $queue = Get-Printer -Name ([string]$request.printer)
-      if ($queue.PortName -notmatch '^USB[0-9]+
-} catch {
-  [Console]::Error.WriteLine($_.Exception.Message)
-  exit 1
-}
-''';
-}
-) { throw 'Select a USB printer queue.' }
+      if ($queue.PortName -notmatch '^USB[0-9]+$') { throw 'Select a USB printer queue.' }
       $job = [BcnRawPrinter]::Print([string]$request.printer, [Convert]::FromBase64String([string]$request.data))
       [Console]::WriteLine((@{job=$job} | ConvertTo-Json -Compress))
     } catch {
