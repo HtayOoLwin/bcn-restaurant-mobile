@@ -60,9 +60,31 @@ class UsbCashierPrintService {
         '--------------------------------', 'Item A       5,000', 'Item B       3,000',
         'TOTAL        8,000', 'END OF RECEIPT'], config.dots));
 
+  Future<int> testRasterPrint(UsbCashierConfig config) async {
+    final data = await _encode([
+      'BCN RASTER TEST', 'မြန်မာစာ စမ်းသပ်ခြင်း',
+      'Item A  5,000 MMK', 'END OF RASTER TEST',
+    ], config.dots).timeout(const Duration(seconds: 30));
+    debugPrint('USB_RECEIPT raster test bytes: ${data.length}');
+    return _send(config, data);
+  }
+
+  Future<T> _stage<T>(String name, Future<T> Function() action) async {
+    debugPrint('USB_RECEIPT START $name');
+    try {
+      final value = await action();
+      debugPrint('USB_RECEIPT OK $name');
+      return value;
+    } catch (error) {
+      debugPrint('USB_RECEIPT FAILED $name: $error');
+      throw StateError('$name: $error');
+    }
+  }
+
   Future<int> printOnline(String order, {String? expectedInvoice, bool reprint = false}) async {
-    final data = await api.postMethod('bcn_cashier_receipt_data',
-        data: {'sales_order': order});
+    final data = await _stage('Fetch submitted invoice', () =>
+        api.postMethod('bcn_cashier_receipt_data', data: {'sales_order': order})
+            .timeout(const Duration(seconds: 30)));
     if (data is! Map || data['sales_order'] != order ||
         (data['sales_invoice']?.toString() ?? '').isEmpty ||
         (expectedInvoice != null && data['sales_invoice'] != expectedInvoice)) {
@@ -130,21 +152,27 @@ class UsbCashierPrintService {
     }
     try {
       final key = 'usb-receipt-v1:$order';
-      if (!reprint && await storage.readOffline(key) != null) {
+      if (!reprint && await _stage('Read print guard', () => storage.readOffline(key).timeout(const Duration(seconds: 15))) != null) {
         throw StateError('Receipt was previously sent or outcome is unknown. Check the queue before explicit Reprint.');
       }
-      final config = await load();
-      final data = await _encode(lines, config.dots).timeout(
+      final config = await _stage('Load printer settings', () => load().timeout(const Duration(seconds: 15)));
+      final data = await _stage('Render receipt', () => _encode(lines, config.dots).timeout(
         const Duration(seconds: 30),
         onTimeout: () => throw StateError('Receipt rendering timed out before printing.'),
-      );
-      if (!(await printers()).contains(config.printer)) {
+      ));
+      debugPrint('USB_RECEIPT payload bytes: ${data.length}');
+      if (!(await _stage('Detect USB printer', printers)).contains(config.printer)) {
         throw StateError('Configured USB printer is not installed.');
       }
       // Persist before dispatch; a timeout or restart must not auto-reprint.
-      if (!reprint) await storage.writeOffline(key, 'dispatching');
-      final job = await _send(config, data);
-      if (!reprint) await storage.writeOffline(key, 'spooled:$job');
+      if (!reprint) {
+        await _stage('Save print guard', () => storage.writeOffline(key, 'dispatching').timeout(const Duration(seconds: 15)));
+      }
+      final job = await _stage('Send RAW receipt to Windows', () => _send(config, data));
+      debugPrint('USB_RECEIPT Windows job: $job');
+      if (!reprint) {
+        await _stage('Save spool result', () => storage.writeOffline(key, 'spooled:$job').timeout(const Duration(seconds: 15)));
+      }
       return job;
     } finally {
       _busy.remove(order);
@@ -153,18 +181,16 @@ class UsbCashierPrintService {
 
   static Future<Uint8List> _encode(List<String> lines, int width) async {
     final bytes = BytesBuilder(copy: false)..add([27, 64]);
-    if (lines.every((line) => line.codeUnits.every((c) => c >= 32 && c <= 126))) {
+    for (final line in lines) {
+      if (line.codeUnits.every((c) => c >= 32 && c <= 126)) {
       final columns = width == 384 ? 32 : 48;
-      for (final line in lines) {
         for (var start = 0; start < line.length; start += columns) {
           final end = (start + columns).clamp(0, line.length).toInt();
           bytes.add(ascii.encode(line.substring(start, end)));
           bytes.addByte(10);
         }
         if (line.isEmpty) bytes.addByte(10);
-      }
-    } else {
-      for (final line in lines) {
+      } else {
         final painter = TextPainter(
           text: TextSpan(text: line, style: const TextStyle(
             color: Colors.black, fontSize: 24,
@@ -198,6 +224,7 @@ class UsbCashierPrintService {
           bytes.add([29, 118, 48, 0, stride & 255, stride >> 8,
             height & 255, height >> 8]);
           bytes.add(raster);
+          bytes.addByte(10);
         } finally {
           image.dispose();
           picture.dispose();

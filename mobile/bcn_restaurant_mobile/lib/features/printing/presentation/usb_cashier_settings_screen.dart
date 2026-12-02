@@ -36,13 +36,13 @@ class _UsbCashierSettingsScreenState extends ConsumerState<UsbCashierSettingsScr
       if (mounted) setState(() => _busy = false);
     }
   }
-  Future<void> _action(bool test) async {
+  Future<void> _action(bool test, {bool raster = false}) async {
     setState(() { _busy = true; _message = ''; });
     try {
       final service = ref.read(usbCashierPrintProvider);
       if (!_printers.contains(_config.printer)) throw StateError('Select an installed printer.');
       if (test) {
-        final job = await service.testPrint(_config);
+        final job = raster ? await service.testRasterPrint(_config) : await service.testPrint(_config);
         if (mounted) setState(() => _message = 'Job $job accepted by Windows. Check the paper.');
       } else {
         await service.save(_config);
@@ -88,6 +88,8 @@ class _UsbCashierSettingsScreenState extends ConsumerState<UsbCashierSettingsScr
           const SizedBox(width: 12),
           Expanded(child: FilledButton(onPressed: _busy ? null : () => _action(false), child: const Text('Save Settings'))),
         ]),
+        const SizedBox(height: 12),
+        OutlinedButton(onPressed: _busy ? null : () => _action(true, raster: true), child: const Text('Myanmar / Bitmap Test Print')),
         if (_busy) const LinearProgressIndicator(),
         const SizedBox(height: 12),
         SelectableText(_message),
