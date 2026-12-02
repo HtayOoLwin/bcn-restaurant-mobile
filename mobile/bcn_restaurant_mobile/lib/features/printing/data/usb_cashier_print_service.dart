@@ -203,7 +203,9 @@ class UsbCashierPrintService {
       if (!reprint && await _stage('Read print guard', () => storage.readOffline(key).timeout(const Duration(seconds: 15))) != null) {
         throw StateError('Receipt was previously sent or outcome is unknown. Check the queue before explicit Reprint.');
       }
-      final config = resolvedConfig ?? await _stage('Load printer settings', () => load().timeout(const Duration(seconds: 15)));
+      final UsbCashierConfig config = resolvedConfig ??
+          await _stage<UsbCashierConfig>('Load printer settings',
+              () => load().timeout(const Duration(seconds: 15)));
       final data = await _stage('Render receipt', () => (html == null ? _encode(lines, config.dots) : EdgeReceiptRenderer.render(html: html, style: style, dots: config.dots, reprint: reprint)).timeout(
         const Duration(seconds: 90),
         onTimeout: () => throw StateError('Receipt rendering timed out before printing.'),
