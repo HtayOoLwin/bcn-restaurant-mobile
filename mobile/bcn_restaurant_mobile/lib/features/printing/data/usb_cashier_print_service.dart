@@ -69,22 +69,22 @@ class UsbCashierPrintService {
     return _print(order, [
       if (reprint) 'REPRINT',
       _clean(data['company']), 'SALES RECEIPT',
-      'Invoice: '+_clean(data['sales_invoice']),
-      'Order: '+_clean(order),
-      'Customer: '+_clean(data['customer']),
-      'Date: '+_clean(data['posting_date']),
+      'Invoice: ${_clean(data['sales_invoice'])}',
+      'Order: ${_clean(order)}',
+      'Customer: ${_clean(data['customer'])}',
+      'Date: ${_clean(data['posting_date'])}',
       '--------------------------------',
       for (final item in data['items'] as List) ...[
         _clean(item['item_name']),
         _item(item['qty'], item['uom'], item['rate'], item['amount']),
       ],
       '--------------------------------',
-      'Net total: '+_number(data['net_total']),
-      'Taxes / charges: '+_number(data['total_taxes_and_charges']),
+      'Net total: ${_number(data['net_total'])}',
+      'Taxes / charges: ${_number(data['total_taxes_and_charges'])}',
       if (_number(data['discount_amount']) != '0')
-        'Invoice discount: '+_number(data['discount_amount']),
-      'TOTAL: '+_number(data['total'])+' '+_clean(data['currency']),
-      'Outstanding: '+_number(data['outstanding_amount']),
+        'Invoice discount: ${_number(data['discount_amount'])}',
+      'TOTAL: ${_number(data['total'])} ${_clean(data['currency'])}',
+      'Outstanding: ${_number(data['outstanding_amount'])}',
       'Thank You!',
     ], reprint: reprint);
   }
@@ -93,22 +93,22 @@ class UsbCashierPrintService {
       {required double credit, required double change, String? creditCustomer}) =>
       _print(bill.salesOrder, [
         'RESTAURANT RECEIPT', 'OFFLINE - PENDING SYNC',
-        'Order: '+_clean(bill.salesOrder),
-        'Customer: '+_clean(bill.customerName),
-        if (creditCustomer != null) 'Credit customer: '+_clean(creditCustomer),
-        'Date: '+DateTime.now().toLocal().toString(),
+        'Order: ${_clean(bill.salesOrder)}',
+        'Customer: ${_clean(bill.customerName)}',
+        if (creditCustomer != null) 'Credit customer: ${_clean(creditCustomer)}',
+        'Date: ${DateTime.now().toLocal()}',
         '--------------------------------',
         for (final item in bill.items) ...[
           _clean(item.itemName), _item(item.qty, item.uom, item.rate, item.amount),
         ],
         '--------------------------------',
-        'Net total: '+_number(bill.netTotal),
-        'Taxes / charges: '+_number(bill.totalTaxesAndCharges),
-        'TOTAL: '+_number(bill.grandTotal)+' '+_clean(bill.currency),
+        'Net total: ${_number(bill.netTotal)}',
+        'Taxes / charges: ${_number(bill.totalTaxesAndCharges)}',
+        'TOTAL: ${_number(bill.grandTotal)} ${_clean(bill.currency)}',
         for (final tender in tenders)
-          _clean(tender.modeOfPayment)+': '+_number(tender.amount),
-        if (credit > 0) 'Credit: '+_number(credit),
-        if (change > 0) 'Change: '+_number(change),
+          '${_clean(tender.modeOfPayment)}: ${_number(tender.amount)}',
+        if (credit > 0) 'Credit: ${_number(credit)}',
+        if (change > 0) 'Change: ${_number(change)}',
         'Thank You!',
       ]);
 
@@ -119,7 +119,7 @@ class UsbCashierPrintService {
     return n == n.roundToDouble() ? n.toStringAsFixed(0) : n.toStringAsFixed(2);
   }
   static String _item(Object? qty, Object? uom, Object? rate, Object? amount) =>
-      _number(qty)+' '+_clean(uom)+' x '+_number(rate)+' = '+_number(amount);
+      '${_number(qty)} ${_clean(uom)} x ${_number(rate)} = ${_number(amount)}';
 
   Future<int> _print(String order, List<String> lines, {bool reprint = false}) async {
     if (!_busy.add(order)) throw StateError('Receipt is already being sent.');

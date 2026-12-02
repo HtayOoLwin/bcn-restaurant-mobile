@@ -1385,15 +1385,19 @@ class _CashierScreenState extends ConsumerState<CashierScreen> {
                                           final job = await ref.read(usbCashierPrintProvider).printOffline(
                                             bill, tenders, credit: creditAmount, change: change,
                                             creditCustomer: creditSelected ? offlineCreditCustomer : null);
-                                          if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                                          if (context.mounted) {
+                                            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
                                             content: Text('USB job $job accepted. Check receipt.')));
+                                          }
                                         } catch (error) {
-                                          if (context.mounted) await showDialog<void>(context: context,
+                                          if (context.mounted) {
+                                            await showDialog<void>(context: context,
                                             builder: (dialogContext) => AlertDialog(
                                               title: const Text('Offline receipt not confirmed'),
                                               content: Text('$error\nPayment is saved. Do not collect again. Check queue; reprint after sync.'),
                                               actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('OK'))],
                                             ));
+                                          }
                                         }
                                       }
                                     }
