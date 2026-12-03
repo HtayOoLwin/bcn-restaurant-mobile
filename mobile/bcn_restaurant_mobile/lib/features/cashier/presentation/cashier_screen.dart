@@ -40,6 +40,9 @@ typedef CashierPrintRequestIdFactory = String Function();
 final cashierPrintRequestIdFactoryProvider =
     Provider<CashierPrintRequestIdFactory>((ref) => _newPrintRequestId);
 
+/// Keep receipt transport injectable for platform-independent widget tests.
+final cashierUsesWindowsPrintProvider = Provider<bool>((ref) => Platform.isWindows);
+
 String _newPrintRequestId() {
   final entropy = Random.secure().nextInt(0x7fffffff).toRadixString(16);
   return 'cashier-${DateTime.now().microsecondsSinceEpoch}-$entropy';
@@ -517,7 +520,7 @@ class _CashierScreenState extends ConsumerState<CashierScreen> {
     setState(() => _pendingPrintSalesOrders.add(salesOrder));
 
     try {
-      if (Platform.isWindows) {
+      if (ref.read(cashierUsesWindowsPrintProvider)) {
         try {
           final job = await ref.read(usbCashierPrintProvider).printOnline(salesOrder);
           if (!mounted || !context.mounted) return;
