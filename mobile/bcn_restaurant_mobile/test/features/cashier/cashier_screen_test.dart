@@ -12,6 +12,14 @@ const _billingCardColor = Color(0xFFE9F8EF);
 const _paymentGreen = Color(0xFF0B6B3A);
 
 void main() {
+  final binding = TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() async {
+    await binding.setSurfaceSize(const Size(799, 600));
+  });
+  tearDown(() async {
+    await binding.setSurfaceSize(null);
+  });
+
   group('CashierScreen payment and Android receipt printing', () {
     testWidgets('All FOC zero-value order can confirm without tenders',
         (tester) async {
@@ -248,6 +256,7 @@ Future<void> _pumpCashier(
       overrides: [
         apiClientProvider.overrideWithValue(api),
         androidPrintRepositoryProvider.overrideWithValue(printer),
+        cashierUsesWindowsPrintProvider.overrideWithValue(false),
         cashierPrintRequestIdFactoryProvider.overrideWithValue(
           () => requestIds[requestIndex++],
         ),
@@ -326,6 +335,15 @@ class _FakeApiClient extends ApiClient {
   final List<String> paymentSalesOrders = [];
   final List<String> paymentActions = [];
   Map<String, dynamic>? lastConfirmData;
+
+  @override
+  Future<Map<String, String>> pendingOrders() async => {};
+
+  @override
+  Future<Map<String, String>> pendingPayments() async => {};
+
+  @override
+  Future<bool> canReachServer() async => true;
 
   @override
   Future<bool> hasSession() async => false;
