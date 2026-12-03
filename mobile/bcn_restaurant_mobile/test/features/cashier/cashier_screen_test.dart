@@ -11,18 +11,19 @@ import 'package:flutter_test/flutter_test.dart';
 const _billingCardColor = Color(0xFFE9F8EF);
 const _paymentGreen = Color(0xFF0B6B3A);
 
+void _useMobileViewport(WidgetTester tester) {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = const Size(799, 600);
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+}
+
 void main() {
-  final binding = TestWidgetsFlutterBinding.ensureInitialized();
-  setUp(() async {
-    await binding.setSurfaceSize(const Size(799, 600));
-  });
-  tearDown(() async {
-    await binding.setSurfaceSize(null);
-  });
 
   group('CashierScreen payment and Android receipt printing', () {
     testWidgets('All FOC zero-value order can confirm without tenders',
         (tester) async {
+      _useMobileViewport(tester);
       final response = _billingResponse(restaurantStatus: 'Billing');
       final bill = (response['bills'] as List).first as Map<String, dynamic>;
       bill['grand_total'] = 0;
@@ -59,6 +60,7 @@ void main() {
 
     testWidgets('Zero-value order without all FOC flags cannot checkout',
         (tester) async {
+      _useMobileViewport(tester);
       final response = _billingResponse(restaurantStatus: 'Billing');
       final bill = (response['bills'] as List).first as Map<String, dynamic>;
       bill['grand_total'] = 0;
@@ -87,6 +89,7 @@ void main() {
 
     testWidgets('Billing order shows Pay and Credit before and after expansion',
         (tester) async {
+      _useMobileViewport(tester);
       final api = _FakeApiClient(
         billingResponse: _billingResponse(restaurantStatus: 'Billing'),
       );
@@ -111,6 +114,7 @@ void main() {
 
     testWidgets('Billing order uses green card and active Pay and Credit',
         (tester) async {
+      _useMobileViewport(tester);
       final api = _FakeApiClient(
         billingResponse: _billingResponse(
           restaurantStatus: 'Billing',
@@ -136,6 +140,7 @@ void main() {
 
     testWidgets('Open order permits checkout with Pay and Credit',
         (tester) async {
+      _useMobileViewport(tester);
       final api = _FakeApiClient(
         billingResponse: _billingResponse(restaurantStatus: 'Open'),
       );
@@ -155,6 +160,7 @@ void main() {
 
     testWidgets('Failed prior print does not auto-queue another receipt',
         (tester) async {
+      _useMobileViewport(tester);
       final api = _FakeApiClient(
         billingResponse: _billingResponse(
           restaurantStatus: 'Billing',
@@ -173,6 +179,7 @@ void main() {
 
     testWidgets('Transport retry reuses request id without repeating payment',
         (tester) async {
+      _useMobileViewport(tester);
       final api = _FakeApiClient(
         billingResponse: _billingResponse(restaurantStatus: 'Billing'),
         removeBillAfterPayment: true,
@@ -195,6 +202,7 @@ void main() {
 
     testWidgets('Successful payment prints even after bill leaves active list',
         (tester) async {
+      _useMobileViewport(tester);
       final api = _FakeApiClient(
         billingResponse: _billingResponse(
           restaurantStatus: 'Billing',
