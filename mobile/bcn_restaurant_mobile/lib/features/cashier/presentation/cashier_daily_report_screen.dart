@@ -1,4 +1,5 @@
 import '../../../core/router/app_router.dart' show DesktopConnectionStatus;
+import '../../../core/layout/adaptive_orientation.dart';
 import 'dart:math';
 import 'dart:io';
 import '../../printing/data/usb_cashier_print_service.dart';
@@ -175,7 +176,7 @@ class _CashierDailyReportScreenState extends ConsumerState<CashierDailyReportScr
 
   @override
   Widget build(BuildContext context) {
-    final desktop = Theme.of(context).platform == TargetPlatform.windows && MediaQuery.sizeOf(context).width >= 900;
+    final desktop = usesWideRestaurantLayout(context);
     return Scaffold(
       appBar: AppBar(
         title: const Text('Daily Sales Report'),
