@@ -44,7 +44,7 @@ void main() {
     ).readAsStringSync();
 
     expect(source, contains('const creditPaymentType = \'Credit\''));
-    expect(source, contains('label: const Text(\'Credit\')'));
+    expect(source, contains("label: Text(widget.bill.localPreview ? 'Credit Offline' : 'Credit')"));
     expect(source, contains("label: 'Credit Outstanding'"));
     expect(source, contains('payments: isFreeFoc ? const [] : tenders,'));
     expect(source, contains("'Confirm FOC Order'"));
