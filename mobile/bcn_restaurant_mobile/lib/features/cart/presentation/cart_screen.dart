@@ -1,4 +1,5 @@
 import '../../../core/router/app_router.dart' show DesktopConnectionStatus;
+import '../../../core/layout/adaptive_orientation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -196,6 +197,29 @@ class _CartScreenState extends ConsumerState<CartScreen> {
   }
   Widget _buildDesktopCart(CartState cart) {
     final controller = ref.read(cartProvider.notifier);
+    final tablet = usesWideRestaurantLayout(context) &&
+        Theme.of(context).platform == TargetPlatform.android;
+    final footer = Padding(
+            padding: const EdgeInsets.all(10),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              TextFormField(
+                key: ValueKey(cart.clientOrderId),
+                initialValue: cart.remarks,
+                enabled: !submitting,
+                decoration: const InputDecoration(hintText: 'Order Note (Optional)', isDense: true, prefixIcon: Icon(Icons.edit_note)),
+                onChanged: controller.setRemarks,
+              ),
+              const SizedBox(height: 8),
+              _TotalPanel(cart: cart),
+              const SizedBox(height: 8),
+              FilledButton.icon(
+                style: FilledButton.styleFrom(backgroundColor: const Color(0xFF15803D)),
+                onPressed: submitting || cart.lines.isEmpty ? null : _placeOrder,
+                icon: const Icon(Icons.check),
+                label: Text(submitting ? 'Placing Order...' : 'Place Order'),
+              ),
+            ]),
+          );
     return Material(
       color: Colors.white,
       child: Column(
@@ -246,27 +270,10 @@ class _CartScreenState extends ConsumerState<CartScreen> {
             ),
           ),
           const Divider(height: 1),
-          Padding(
-            padding: const EdgeInsets.all(10),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              TextFormField(
-                key: ValueKey(cart.clientOrderId),
-                initialValue: cart.remarks,
-                enabled: !submitting,
-                decoration: const InputDecoration(hintText: 'Order Note (Optional)', isDense: true, prefixIcon: Icon(Icons.edit_note)),
-                onChanged: controller.setRemarks,
-              ),
-              const SizedBox(height: 8),
-              _TotalPanel(cart: cart),
-              const SizedBox(height: 8),
-              FilledButton.icon(
-                style: FilledButton.styleFrom(backgroundColor: const Color(0xFF15803D)),
-                onPressed: submitting || cart.lines.isEmpty ? null : _placeOrder,
-                icon: const Icon(Icons.check),
-                label: Text(submitting ? 'Placing Order...' : 'Place Order'),
-              ),
-            ]),
-          ),
+          if (tablet)
+            Flexible(child: SingleChildScrollView(child: footer))
+          else
+            footer,
         ],
       ),
     );
