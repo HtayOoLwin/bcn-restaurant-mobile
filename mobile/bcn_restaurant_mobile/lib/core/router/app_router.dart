@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../layout/adaptive_orientation.dart';
 import '../network/api_exception.dart';
 import '../../features/orders/presentation/offline_orders_screen.dart';
 import '../../features/orders/data/offline_sync_service.dart';
@@ -293,10 +294,10 @@ class _DesktopShell extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (Theme.of(context).platform != TargetPlatform.windows ||
-        MediaQuery.sizeOf(context).width < 900) {
+    if (!usesWideRestaurantLayout(context)) {
       return child;
     }
+    final compact = usesCompactTabletLayout(context);
     final bootstrap = ref.watch(authControllerProvider).asData?.value.bootstrap;
     final permissions = bootstrap?.permissions;
     Future<void> navigate(String destination) async {
@@ -338,17 +339,17 @@ class _DesktopShell extends ConsumerWidget {
                     color: selected ? Colors.white : Colors.transparent,
                   ),
                 ),
-                const SizedBox(width: 12),
+                SizedBox(width: compact ? 6 : 12),
                 Icon(icon, size: 22, color: Colors.white),
-                const SizedBox(width: 12),
+                SizedBox(width: compact ? 6 : 12),
                 Expanded(
                   child: Text(title, style: TextStyle(
                     color: Colors.white,
-                    fontSize: 14,
+                    fontSize: compact ? 12 : 14,
                     fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
                   )),
                 ),
-                if (selected)
+                if (selected && !compact)
                   const Padding(
                     padding: EdgeInsets.only(right: 8),
                     child: Icon(Icons.chevron_right, color: Colors.white, size: 16),
@@ -360,10 +361,11 @@ class _DesktopShell extends ConsumerWidget {
       );
     }
     return Scaffold(
+      resizeToAvoidBottomInset: false,
       body: Row(
         children: [
           SizedBox(
-            width: 220,
+            width: compact ? 170 : 220,
             child: ColoredBox(
               color: const Color(0xFF155484),
               child: SafeArea(
@@ -476,8 +478,7 @@ class DesktopConnectionStatus extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (Theme.of(context).platform != TargetPlatform.windows ||
-        MediaQuery.sizeOf(context).width < 900) {
+    if (!usesWideRestaurantLayout(context)) {
       return const SizedBox.shrink();
     }
     final status = ref.watch(_serverStatusProvider).asData?.value;
