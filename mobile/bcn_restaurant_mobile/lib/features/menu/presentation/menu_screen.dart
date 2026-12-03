@@ -1,4 +1,5 @@
 import '../../../core/router/app_router.dart' show DesktopConnectionStatus;
+import '../../../core/layout/adaptive_orientation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -436,13 +437,15 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
     final colorScheme = Theme.of(context).colorScheme;
 
     final windowWidth = MediaQuery.sizeOf(context).width;
-    final desktop = Theme.of(context).platform == TargetPlatform.windows && windowWidth >= 900;
-    final inlineCart = desktop && windowWidth >= 1200;
+    final desktop = usesWideRestaurantLayout(context);
+    final compactTablet = usesCompactTabletLayout(context);
+    final fullToolbar = desktop && !compactTablet;
+    final inlineCart = desktop && windowWidth >= (compactTablet ? 960 : 1200);
     return Scaffold(
       appBar: AppBar(
-        toolbarHeight: desktop ? 64 : 105,
+        toolbarHeight: fullToolbar ? 64 : 105,
         titleSpacing: 0,
-        title: desktop ? Text(widget.customer, style: const TextStyle(fontWeight: FontWeight.w800)) : Padding(
+        title: fullToolbar ? Text(widget.customer, style: const TextStyle(fontWeight: FontWeight.w800)) : Padding(
           padding: const EdgeInsets.only(right: 10),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -500,7 +503,7 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
             ],
           ),
         ),
-        actions: desktop ? [
+        actions: fullToolbar ? [
           const DesktopConnectionStatus(),
           FilledButton.icon(
             style: FilledButton.styleFrom(backgroundColor: const Color(0xFF008C80), foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
@@ -516,7 +519,7 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
             label: const Text('Room Charges', style: TextStyle(fontWeight: FontWeight.w700)),
           ),
           const SizedBox(width: 12),
-        ] : null,
+        ] : compactTablet ? const [DesktopConnectionStatus()] : null,
       ),
       body: menu.when(
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -546,7 +549,7 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   SizedBox(
-                    width: 146,
+                    width: compactTablet ? 112 : 146,
                     child: Material(
                       color: Colors.white,
                       child: ListView(
@@ -610,7 +613,7 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
                   ])),
                   if (inlineCart) ...[
                     const VerticalDivider(width: 1),
-                    const SizedBox(width: 310, child: CartScreen(embedded: true)),
+                    SizedBox(width: compactTablet ? 280 : 310, child: const CartScreen(embedded: true)),
                   ],
                 ],
               );
