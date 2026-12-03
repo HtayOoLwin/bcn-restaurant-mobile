@@ -24,6 +24,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  final binding = TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() async {
+    await binding.setSurfaceSize(const Size(799, 600));
+  });
+  tearDown(() async {
+    await binding.setSurfaceSize(null);
+  });
+
   test('bootstrap print flags are parsed as strict server booleans', () {
     final allowed = BootstrapModel.fromJson({
       'permissions': {
@@ -53,7 +61,7 @@ void main() {
     var loggedOut = false;
 
     await tester.pumpWidget(
-      MaterialApp(
+      ProviderScope(child: MaterialApp(
         home: SettingsView(
           fullName: 'Manager User',
           user: 'manager@example.com',
@@ -63,13 +71,14 @@ void main() {
           onPrinterSetup: () => printerOpened = true,
           onLogout: () => loggedOut = true,
         ),
-      ),
+      )),
     );
 
+    await tester.ensureVisible(find.text('Android Printer Worker'));
     await tester.tap(find.text('Android Printer Worker'));
     expect(printerOpened, isTrue);
 
-    await tester.ensureVisible(find.text('Log Out'));
+    await tester.scrollUntilVisible(find.text('Log Out'), 120);
     await tester.tap(find.text('Log Out'));
     expect(loggedOut, isTrue);
   });
@@ -235,6 +244,7 @@ Widget _cashierHarness(AndroidPrintGateway repository) {
       ),
       apiClientProvider.overrideWithValue(_FakeCashierPaymentApiClient()),
       androidPrintRepositoryProvider.overrideWithValue(repository),
+      cashierUsesWindowsPrintProvider.overrideWithValue(false),
     ],
     child: const MaterialApp(home: CashierScreen()),
   );
@@ -348,6 +358,15 @@ class _FakeCashierPaymentApiClient extends ApiClient {
         );
 
   bool _paymentCompleted = false;
+
+  @override
+  Future<Map<String, String>> pendingOrders() async => {};
+
+  @override
+  Future<Map<String, String>> pendingPayments() async => {};
+
+  @override
+  Future<bool> canReachServer() async => true;
 
   @override
   Future<dynamic> getMethod(
