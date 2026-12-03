@@ -43,7 +43,7 @@ void main() {
     expect(source, contains('item.itemGroup'));
     expect(source, contains("'View Cart'"));
     expect(source, contains('Icons.shopping_cart_outlined'));
-    expect(source, contains('BorderRadius.circular(18)'));
+    expect(source, contains('BorderRadius.circular(widget.compact ? 12 : 18)'));
   });
 
   test('cart uses polished item cards, notes, and a total panel', () {
