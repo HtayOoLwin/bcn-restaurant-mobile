@@ -1,4 +1,5 @@
 import '../../../core/router/app_router.dart' show DesktopConnectionStatus;
+import '../../../core/layout/adaptive_orientation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/formatters/amount_format.dart';
@@ -60,7 +61,7 @@ class _CashierSalesSummaryScreenState extends State<CashierSalesSummaryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final desktop = Theme.of(context).platform == TargetPlatform.windows && MediaQuery.sizeOf(context).width >= 900;
+    final desktop = usesWideRestaurantLayout(context);
     return Scaffold(
     appBar: AppBar(
       title: const Text('Sales Summary by Item'),
