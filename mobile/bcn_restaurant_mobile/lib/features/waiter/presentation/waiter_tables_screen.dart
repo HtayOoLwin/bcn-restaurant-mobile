@@ -1,4 +1,5 @@
 import '../../../core/router/app_router.dart' show DesktopConnectionStatus;
+import '../../../core/layout/adaptive_orientation.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -85,8 +86,7 @@ class _WaiterTablesScreenState extends ConsumerState<WaiterTablesScreen>
         : (response?.customerGroup ?? '');
     final colorScheme = Theme.of(context).colorScheme;
 
-    final desktop = Theme.of(context).platform == TargetPlatform.windows &&
-        MediaQuery.sizeOf(context).width >= 680;
+    final desktop = usesWideRestaurantLayout(context, windowsMinWidth: 680);
 
     final screen = Scaffold(
       appBar: AppBar(
@@ -278,7 +278,7 @@ class _WaiterTablesScreenState extends ConsumerState<WaiterTablesScreen>
                         child: LayoutBuilder(
                           builder: (context, constraints) {
                             final columns = desktop
-                                ? ((constraints.maxWidth - 16) / 108).floor().clamp(4, 14).toInt()
+                                ? ((constraints.maxWidth - 16) / 108).floor().clamp(usesCompactTabletLayout(context) ? 3 : 4, 14).toInt()
                                 : waiterTableColumnCount(constraints.maxWidth);
 
                             return GridView.builder(
