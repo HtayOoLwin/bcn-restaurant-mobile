@@ -8,6 +8,7 @@ void main() {
     late (bool, bool) result;
     await tester.pumpWidget(MaterialApp(
       theme: ThemeData(platform: platform),
+      themeAnimationDuration: Duration.zero,
       home: MediaQuery(
         data: MediaQueryData(size: size),
         child: Builder(builder: (context) {
