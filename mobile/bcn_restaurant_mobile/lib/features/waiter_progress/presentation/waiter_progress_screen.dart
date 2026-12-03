@@ -1,4 +1,5 @@
 import '../../../core/router/app_router.dart' show DesktopConnectionStatus;
+import '../../../core/layout/adaptive_orientation.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -58,8 +59,7 @@ class _WaiterProgressScreenState extends ConsumerState<WaiterProgressScreen> {
   @override
   Widget build(BuildContext context) {
     final progress = ref.watch(waiterProgressProvider);
-    final desktop = Theme.of(context).platform == TargetPlatform.windows &&
-        MediaQuery.sizeOf(context).width >= 900;
+    final desktop = usesWideRestaurantLayout(context);
     return Scaffold(
       appBar: AppBar(
         title: const Text('Order Progress'),
@@ -98,7 +98,7 @@ class _WaiterProgressScreenState extends ConsumerState<WaiterProgressScreen> {
                       ),
                     )
                     .toList();
-                if (desktop && filteredOrders.isNotEmpty) {
+                if (desktop && (!usesCompactTabletLayout(context) || MediaQuery.sizeOf(context).width >= 1050) && filteredOrders.isNotEmpty) {
                   final selected = filteredOrders.firstWhere(
                     (order) => order.name == _selectedOrder,
                     orElse: () => filteredOrders.first,
