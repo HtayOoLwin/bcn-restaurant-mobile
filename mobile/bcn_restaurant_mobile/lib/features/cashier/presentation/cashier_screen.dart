@@ -1,4 +1,5 @@
 import '../../../core/router/app_router.dart' show DesktopConnectionStatus;
+import '../../../core/layout/adaptive_orientation.dart';
 import 'dart:async';
 import 'dart:io';
 import '../../printing/data/usb_cashier_print_service.dart';
@@ -151,7 +152,7 @@ class _CashierScreenState extends ConsumerState<CashierScreen> {
   Widget build(BuildContext context) {
     final bootstrap = ref.watch(authControllerProvider).asData?.value.bootstrap;
     final billing = ref.watch(cashierBillingProvider);
-    final desktop = Theme.of(context).platform == TargetPlatform.windows && MediaQuery.sizeOf(context).width >= 900;
+    final desktop = usesWideRestaurantLayout(context);
 
     return Scaffold(
       appBar: AppBar(
@@ -257,7 +258,7 @@ class _CashierScreenState extends ConsumerState<CashierScreen> {
                       ),
                     )
                     .toList();
-                if (desktop && filteredBills.isNotEmpty) {
+                if (desktop && (!usesCompactTabletLayout(context) || MediaQuery.sizeOf(context).width >= 1050) && filteredBills.isNotEmpty) {
                   final selected = filteredBills.firstWhere(
                     (bill) => bill.salesOrder == _selectedBill,
                     orElse: () => filteredBills.first,
