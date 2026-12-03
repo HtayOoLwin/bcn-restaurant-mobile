@@ -23,14 +23,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+void _useMobileViewport(WidgetTester tester) {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = const Size(799, 600);
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+}
+
 void main() {
-  final binding = TestWidgetsFlutterBinding.ensureInitialized();
-  setUp(() async {
-    await binding.setSurfaceSize(const Size(799, 600));
-  });
-  tearDown(() async {
-    await binding.setSurfaceSize(null);
-  });
 
   test('bootstrap print flags are parsed as strict server booleans', () {
     final allowed = BootstrapModel.fromJson({
@@ -57,6 +57,7 @@ void main() {
   testWidgets('settings preserves printer navigation and logout actions', (
     tester,
   ) async {
+    _useMobileViewport(tester);
     var printerOpened = false;
     var loggedOut = false;
 
@@ -84,6 +85,7 @@ void main() {
   });
 
   testWidgets('cashier payment queues one Android print job', (tester) async {
+    _useMobileViewport(tester);
     final request = Completer<CashierBillPrintResult>();
     final printer = _FakeAndroidPrintGateway(request: request.future);
 
@@ -104,6 +106,7 @@ void main() {
   });
 
   testWidgets('cashier shows Android print API failure in a dialog', (tester) async {
+    _useMobileViewport(tester);
     final printer = _FakeAndroidPrintGateway(
       requestError: const ApiException('No cashier printer configured.'),
     );
@@ -127,6 +130,7 @@ void main() {
   testWidgets('cashier print completion after disposal does not touch dead state', (
     tester,
   ) async {
+    _useMobileViewport(tester);
     final request = Completer<CashierBillPrintResult>();
     final printer = _FakeAndroidPrintGateway(request: request.future);
 
@@ -145,6 +149,7 @@ void main() {
   testWidgets('printer screen describes the Android polling worker', (
     tester,
   ) async {
+    _useMobileViewport(tester);
     await tester.pumpWidget(
       _printerHarness(
         bootstrap: _bootstrap(manager: true, canViewPrintStatus: true),
@@ -167,6 +172,7 @@ void main() {
   testWidgets('printer screen denies users without print permission', (
     tester,
   ) async {
+    _useMobileViewport(tester);
     await tester.pumpWidget(_printerHarness(bootstrap: _bootstrap(waiter: true)));
     await tester.pumpAndSettle();
 
@@ -180,6 +186,7 @@ void main() {
   testWidgets('manager with print permission reaches printer information', (
     tester,
   ) async {
+    _useMobileViewport(tester);
     final repository = _FakeAndroidPrintGateway();
     await tester.pumpWidget(
       _routerHarness(
@@ -200,6 +207,7 @@ void main() {
   testWidgets('waiter without print permission is denied the printer route', (
     tester,
   ) async {
+    _useMobileViewport(tester);
     final repository = _FakeAndroidPrintGateway();
     await tester.pumpWidget(
       _routerHarness(repository, _bootstrap(waiter: true)),
