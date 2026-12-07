@@ -180,6 +180,17 @@ class CartController extends Notifier<CartState> {
     state = state.copyWith(lines: lines);
   }
 
+  void removeLine(CartLine target) {
+    state = state.copyWith(
+      clearRoomCharge: target.item.itemCode == state.roomChargeItemCode,
+      lines: state.lines.where((line) =>
+        line.item.itemCode != target.item.itemCode ||
+        line.item.uom != target.item.uom ||
+        line.foc != target.foc ||
+        line.parcel != target.parcel).toList(),
+    );
+  }
+
   void remove(String itemCode, {String? uom}) {
     state = state.copyWith(
       clearRoomCharge: itemCode == state.roomChargeItemCode,

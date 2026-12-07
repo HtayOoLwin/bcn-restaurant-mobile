@@ -202,7 +202,7 @@ class _OurCityWideShell extends ConsumerWidget {
     if (!usesWideRestaurantLayout(context, windowsMinWidth: 680)) return child;
     final permissions = ref.watch(authControllerProvider).asData?.value.bootstrap?.permissions;
     return Scaffold(body: Row(children: [
-      Material(color: const Color(0xFF173A5E), child: SizedBox(width: 116, child: SafeArea(child: Column(children: [
+      Material(color: const Color(0xFF173A5E), child: SizedBox(width: 116, child: SafeArea(child: ListView(children: [
         const SizedBox(height: 12),
         const Image(image: AssetImage('assets/images/OurCityLogo.png'), width: 76, height: 76),
         if (permissions?.waiter == true) ...[

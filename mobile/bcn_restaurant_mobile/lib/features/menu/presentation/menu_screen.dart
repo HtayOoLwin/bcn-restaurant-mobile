@@ -405,7 +405,7 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
     final cart = ref.watch(cartProvider);
     final colorScheme = Theme.of(context).colorScheme;
     final wide = usesWideRestaurantLayout(context);
-    final inlineCart = wide && MediaQuery.sizeOf(context).width >= 960;
+    final inlineCart = wide && MediaQuery.sizeOf(context).width >= 1200;
 
     return Scaffold(
       appBar: AppBar(
