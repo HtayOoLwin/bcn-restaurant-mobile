@@ -57,9 +57,11 @@ void main() {
     expect(source, isNot(contains("'Served \${order.servedQty.g}'")));
   });
 
-  test('progress card starts collapsed and table header toggles item details', () {
+  test('progress card starts collapsed on mobile and expanded in desktop details', () {
     expect(source, contains('class _ProgressCard extends StatefulWidget'));
-    expect(source, contains('bool _expanded = false;'));
+    expect(source, contains('this.desktopDetails = false'));
+    expect(source, contains('late bool _expanded = widget.desktopDetails;'));
+    expect(source, contains('desktopDetails: true'));
     expect(source, contains('setState(() => _expanded = !_expanded)'));
     expect(source, contains('if (_expanded) ...['));
   });

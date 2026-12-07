@@ -101,6 +101,23 @@ void main() {
       expect(find.text('Credit'), findsOneWidget);
     });
 
+    testWidgets('Desktop cashier shows selected bill details and actions', (tester) async {
+      final api = _FakeApiClient(
+        billingResponse: _billingResponse(restaurantStatus: 'Billing'),
+      );
+      final printer = _FakePrintGateway();
+      await _pumpCashier(tester, api: api, printer: printer,
+          requestIds: ['REQ-DESKTOP'], desktop: true);
+      expect(find.text('Bills (1)'), findsOneWidget);
+      expect(find.text('Table 01'), findsNWidgets(2));
+      expect(find.text('Grand Total'), findsOneWidget);
+      expect(_filledButton(tester, 'Print').onPressed, isNotNull);
+      expect(_filledButton(tester, 'Pay').onPressed, isNotNull);
+      expect(_filledButton(tester, 'Credit').onPressed, isNotNull);
+      expect(api.paymentActions, isEmpty);
+      expect(printer.calls, isEmpty);
+    });
+
     testWidgets('Billing order uses green card and active Pay and Credit',
         (tester) async {
       final api = _FakeApiClient(
@@ -241,7 +258,12 @@ Future<void> _pumpCashier(
   required _FakeApiClient api,
   required _FakePrintGateway printer,
   required List<String> requestIds,
+  bool desktop = false,
 }) async {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = desktop ? const Size(1280, 800) : const Size(430, 850);
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
   var requestIndex = 0;
   await tester.pumpWidget(
     ProviderScope(
@@ -252,7 +274,10 @@ Future<void> _pumpCashier(
           () => requestIds[requestIndex++],
         ),
       ],
-      child: const MaterialApp(home: CashierScreen()),
+      child: MaterialApp(
+        theme: ThemeData(platform: desktop ? TargetPlatform.windows : TargetPlatform.android),
+        home: const CashierScreen(),
+      ),
     ),
   );
   await tester.pumpAndSettle();

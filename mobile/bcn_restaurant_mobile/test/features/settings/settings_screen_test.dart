@@ -180,7 +180,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Settings'), findsOneWidget);
+    expect(find.widgetWithText(AppBar, 'Settings'), findsOneWidget);
     expect(find.text('Android Printer Worker'), findsOneWidget);
 
     await tester.tap(find.text('Android Printer Worker'));
