@@ -103,6 +103,7 @@ class CashierBill {
     required this.netTotal,
     required this.totalTaxesAndCharges,
     required this.grandTotal,
+    this.discountAmount = 0,
     required this.currency,
     required this.restaurantStatus,
     required this.lastPrintStatus,
@@ -123,6 +124,7 @@ class CashierBill {
       netTotal: _asDouble(json['net_total']),
       totalTaxesAndCharges: _asDouble(json['total_taxes_and_charges']),
       grandTotal: _asDouble(json['grand_total']),
+      discountAmount: _asDouble(json['discount_amount']),
       currency: json['currency']?.toString() ?? '',
       restaurantStatus: json['restaurant_status']?.toString() ?? '',
       lastPrintStatus: json['last_print_status']?.toString(),
@@ -151,6 +153,7 @@ class CashierBill {
   final double netTotal;
   final double totalTaxesAndCharges;
   final double grandTotal;
+  final double discountAmount;
   final String currency;
   final String restaurantStatus;
   final String? lastPrintStatus;

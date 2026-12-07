@@ -47,6 +47,8 @@ class CashierScreen extends ConsumerStatefulWidget {
 class _CashierScreenState extends ConsumerState<CashierScreen> {
   String _searchQuery = '';
   final Set<String> _pendingPrintSalesOrders = {};
+  final Set<String> _pendingDraftPrints = {};
+  final Map<String, String> _draftRetryIds = {};
   final Map<String, String> _retryPrintRequestIds = {};
   final Set<String> _receiptsPendingPrint = {};
   Timer? _autoRefreshTimer;
@@ -64,7 +66,7 @@ class _CashierScreenState extends ConsumerState<CashierScreen> {
       const Duration(seconds: 5),
       (_) {
         if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
-        if (_pendingPrintSalesOrders.isNotEmpty) return;
+        if (_pendingPrintSalesOrders.isNotEmpty || _pendingDraftPrints.isNotEmpty) return;
 
         final current = ref.read(cashierBillingProvider);
         if (current.isLoading) return;
@@ -270,7 +272,9 @@ class _CashierScreenState extends ConsumerState<CashierScreen> {
                             final bill = filteredBills[index];
                             return _BillCard(
                               bill: bill,
-
+                              draftPrinting: _pendingDraftPrints.contains(bill.salesOrder),
+                              onDraftPrint: ['open', 'billing'].contains(bill.restaurantStatus.trim().toLowerCase())
+                                  ? () => _printDraftBill(bill) : null,
                               onPayment: () => _prepareAndOpenPayment(
                                 context: this.context,
                                 billing: data,
@@ -293,6 +297,111 @@ class _CashierScreenState extends ConsumerState<CashierScreen> {
         ],
       ),
     );
+  }
+
+  Future<double?> _askDraftDiscount(CashierBill bill) async {
+    final choice = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Apply Discount?'),
+        content: Text('Would you like to apply a discount before printing?\n\nBill Total: ${formatMoney(bill.grandTotal, bill.currency)}'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('No, Print')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Yes, Discount')),
+        ],
+      ),
+    );
+    if (!mounted || choice == null) return null;
+    if (!choice) return -1;
+    var amount = bill.discountAmount.toStringAsFixed(2);
+    var percent = false;
+    final original = bill.grandTotal + bill.discountAmount;
+    return showDialog<double>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, update) {
+        final value = double.tryParse(amount.replaceAll(',', ''));
+        final discount = value == null ? -1.0 : percent ? original * value / 100 : value;
+        final rounded = discount.isFinite ? (discount * 100).roundToDouble() / 100 : -1.0;
+        final valid = discount.isFinite && rounded >= 0 && rounded < original;
+        return AlertDialog(
+          title: const Text('Apply Discount'),
+          content: SingleChildScrollView(child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Original Total: ${formatMoney(original, bill.currency)}'),
+              const SizedBox(height: 12),
+              Wrap(spacing: 8, children: [
+                ChoiceChip(label: const Text('Amount'), selected: !percent, onSelected: (_) => update(() { percent = false; })),
+                ChoiceChip(label: const Text('Percentage (%)'), selected: percent, onSelected: (_) => update(() { percent = true; })),
+              ]),
+              TextFormField(initialValue: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(labelText: 'Discount', border: OutlineInputBorder()),
+                onChanged: (v) => update(() => amount = v)),
+              const SizedBox(height: 12),
+              Text('Discount: ${formatMoney(valid ? rounded : 0, bill.currency)}'),
+              Text('Net Total: ${formatMoney(valid ? original - rounded : original, bill.currency)}',
+                style: const TextStyle(fontWeight: FontWeight.bold)),
+            ],
+          )),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            FilledButton(onPressed: valid ? () => Navigator.pop(ctx, rounded) : null, child: const Text('Save & Print')),
+          ],
+        );
+      }),
+    );
+  }
+
+  Future<void> _printDraftBill(CashierBill bill) async {
+    final order = bill.salesOrder;
+    if (!mounted || _pendingDraftPrints.contains(order)) return;
+    setState(() => _pendingDraftPrints.add(order));
+    try {
+      final api = ref.read(apiClientProvider);
+      var requestId = _draftRetryIds[order];
+      if (requestId == null) {
+        final discount = await _askDraftDiscount(bill);
+        if (!mounted || discount == null) return;
+        if (discount >= 0) {
+          await api.postMethod('bcn_cashier_draft_print_data', data: {
+            'sales_order': order, 'action': 'discount',
+            'discount_amount': discount, 'expected_total': bill.grandTotal,
+            'expected_discount': bill.discountAmount,
+          });
+          if (!mounted) return;
+          ref.invalidate(cashierBillingProvider);
+        }
+        requestId = ref.read(cashierPrintRequestIdFactoryProvider)();
+        _draftRetryIds[order] = requestId;
+      }
+      final result = await api.postMethod('bcn_cashier_draft_print_data', data: {
+        'sales_order': order, 'action': 'queue', 'request_id': requestId,
+      });
+      if (result is! Map || result['print_job'] == null) {
+        throw StateError('Draft print queue response is invalid.');
+      }
+      if (!mounted) return;
+      _draftRetryIds.remove(order);
+      if (result['status'].toString().toLowerCase() == 'failed') {
+        throw StateError('Existing print job failed. Check the printer before retrying.');
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Draft bill job ${result['print_job']} accepted. Check the paper.")),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      await showDialog<void>(context: context, builder: (ctx) => AlertDialog(
+        title: const Text('Draft bill print failed'),
+        content: Text('$order\n$error\nNo payment was recorded. Check the printer before retrying.'),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
+      ));
+    } finally {
+      if (mounted) {
+        setState(() => _pendingDraftPrints.remove(order));
+        ref.invalidate(cashierBillingProvider);
+      }
+    }
   }
 
   Future<void> _printBill({
@@ -817,7 +926,7 @@ class _CashierScreenState extends ConsumerState<CashierScreen> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'Discount applies to the Draft Sales Invoice only.',
+                        'Any extra discount applies to the Draft Sales Invoice only.',
                         style: Theme.of(sheetContext).textTheme.bodySmall,
                       ),
                       const SizedBox(height: 8),
@@ -1324,11 +1433,15 @@ class _BillCard extends StatefulWidget {
     required this.bill,
     required this.onPayment,
     required this.onCredit,
+    this.onDraftPrint,
+    this.draftPrinting = false,
   });
 
   final CashierBill bill;
   final VoidCallback onPayment;
   final VoidCallback onCredit;
+  final VoidCallback? onDraftPrint;
+  final bool draftPrinting;
 
   @override
   State<_BillCard> createState() => _BillCardState();
@@ -1513,6 +1626,15 @@ class _BillCardState extends State<_BillCard> {
   Widget _actionButtons(bool isBilling) {
     return Row(
       children: [
+        if (widget.onDraftPrint != null) ...[
+          Expanded(child: FilledButton.icon(
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFF205D91), foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 14)),
+            onPressed: widget.draftPrinting ? null : widget.onDraftPrint,
+            icon: widget.draftPrinting ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.print),
+            label: Text(widget.draftPrinting ? 'Printing...' : 'Print'),
+          )),
+          const SizedBox(width: 8),
+        ],
         Expanded(
           child: FilledButton.icon(
             style: FilledButton.styleFrom(
@@ -1522,7 +1644,7 @@ class _BillCardState extends State<_BillCard> {
               disabledForegroundColor: _disabledForeground,
               padding: const EdgeInsets.symmetric(vertical: 14),
             ),
-            onPressed: isBilling ? widget.onPayment : null,
+            onPressed: isBilling && !widget.draftPrinting ? widget.onPayment : null,
             icon: const Icon(Icons.point_of_sale),
             label: const Text('Pay'),
           ),
@@ -1537,7 +1659,7 @@ class _BillCardState extends State<_BillCard> {
               disabledForegroundColor: _disabledForeground,
               padding: const EdgeInsets.symmetric(vertical: 14),
             ),
-            onPressed: isBilling ? widget.onCredit : null,
+            onPressed: isBilling && !widget.draftPrinting ? widget.onCredit : null,
             icon: const Icon(Icons.credit_score),
             label: const Text('Credit'),
           ),

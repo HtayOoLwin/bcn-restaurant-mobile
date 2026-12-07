@@ -417,6 +417,7 @@ def build_bill_row(order, has_print_job_doctype, get_linked_draft_sales_invoice_
         "net_total": float(order.net_total or 0),
         "total_taxes_and_charges": float(order.total_taxes_and_charges or 0),
         "grand_total": float(order.grand_total or 0),
+        "discount_amount": float(order.discount_amount or 0),
         "currency": order.currency,
         "restaurant_status": order.custom_restaurant_status,
         "payment_enabled": bool(draft_invoice) or (order.docstatus == 0 and order.custom_restaurant_status in ["Open", "Billing"]),
@@ -914,8 +915,12 @@ elif action == "ConfirmPayment":
                 frappe.throw("FOC checkout must not include tender, credit or discount")
         elif not (0 <= discount_amount < frozen_grand):
             frappe.throw("Discount must be zero or less than the original invoice total")
-        sales_invoice.apply_discount_on = "Grand Total"
-        sales_invoice.discount_amount = discount_amount
+        if discount_amount > 0:
+            if sales_invoice.discount_amount and sales_invoice.apply_discount_on != "Grand Total":
+                frappe.throw("Existing Net Total discount cannot be combined with cashier discount")
+            sales_invoice.apply_discount_on = "Grand Total"
+            sales_invoice.additional_discount_percentage = 0
+            sales_invoice.discount_amount = float(sales_invoice.discount_amount or 0) + discount_amount
         sales_invoice.calculate_taxes_and_totals()
         grand_total = float(sales_invoice.grand_total or 0)
         expected_grand = frozen_grand - discount_amount
