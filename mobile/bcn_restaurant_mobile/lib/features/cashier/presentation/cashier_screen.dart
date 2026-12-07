@@ -1,3 +1,4 @@
+import '../../../core/layout/adaptive_orientation.dart';
 import 'dart:async';
 import 'dart:math';
 
@@ -46,6 +47,7 @@ class CashierScreen extends ConsumerStatefulWidget {
 
 class _CashierScreenState extends ConsumerState<CashierScreen> {
   String _searchQuery = '';
+  String? _selectedBill;
   final Set<String> _pendingPrintSalesOrders = {};
   final Set<String> _pendingDraftPrints = {};
   final Map<String, String> _draftRetryIds = {};
@@ -249,6 +251,39 @@ class _CashierScreenState extends ConsumerState<CashierScreen> {
                       ),
                     )
                     .toList();
+                if (usesWideRestaurantLayout(context) && filteredBills.isNotEmpty) {
+                  final selected = filteredBills.firstWhere(
+                    (item) => item.salesOrder == _selectedBill, orElse: () => filteredBills.first);
+                  return Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      Expanded(flex: 4, child: Card(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        Padding(padding: const EdgeInsets.all(14), child: Text('Bills (${filteredBills.length})', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
+                        const Divider(height: 1),
+                        Expanded(child: ListView.builder(itemCount: filteredBills.length, itemBuilder: (context, index) {
+                          final item = filteredBills[index];
+                          return ListTile(
+                            selected: item.salesOrder == selected.salesOrder,
+                            selectedTileColor: const Color(0xFFE3EFFC),
+                            leading: const Icon(Icons.receipt_long_outlined),
+                            title: Text(item.customerName, maxLines: 1, overflow: TextOverflow.ellipsis),
+                            subtitle: Text(item.salesOrder, maxLines: 1, overflow: TextOverflow.ellipsis),
+                            trailing: Text(formatMoney(item.grandTotal, item.currency)),
+                            onTap: () => setState(() => _selectedBill = item.salesOrder),
+                          );
+                        })),
+                      ]))),
+                      const SizedBox(width: 12),
+                      Expanded(flex: 6, child: SingleChildScrollView(child: _BillCard(
+                        key: ValueKey(selected.salesOrder), desktopDetails: true, bill: selected,
+                        draftPrinting: _pendingDraftPrints.contains(selected.salesOrder),
+                        onDraftPrint: ['open', 'billing'].contains(selected.restaurantStatus.trim().toLowerCase()) ? () => _printDraftBill(selected) : null,
+                        onPayment: () => _prepareAndOpenPayment(context: this.context, billing: data, bill: selected, creditFlow: false),
+                        onCredit: () => _prepareAndOpenPayment(context: this.context, billing: data, bill: selected, creditFlow: true),
+                      ))),
+                    ]),
+                  );
+                }
                 return RefreshIndicator(
                   onRefresh: () => ref.refresh(cashierBillingProvider.future),
                   child: data.bills.isEmpty
@@ -1430,6 +1465,8 @@ const _disabledForeground = Color(0xFF94A3B8);
 
 class _BillCard extends StatefulWidget {
   const _BillCard({
+    super.key,
+    this.desktopDetails = false,
     required this.bill,
     required this.onPayment,
     required this.onCredit,
@@ -1437,6 +1474,7 @@ class _BillCard extends StatefulWidget {
     this.draftPrinting = false,
   });
 
+  final bool desktopDetails;
   final CashierBill bill;
   final VoidCallback onPayment;
   final VoidCallback onCredit;
@@ -1448,7 +1486,7 @@ class _BillCard extends StatefulWidget {
 }
 
 class _BillCardState extends State<_BillCard> {
-  bool _expanded = false;
+  late bool _expanded = widget.desktopDetails;
 
   @override
   Widget build(BuildContext context) {

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../layout/adaptive_orientation.dart';
 
 import '../../features/auth/presentation/auth_controller.dart';
 import '../../features/auth/presentation/login_screen.dart';
@@ -75,6 +76,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const BcnLoadingScreen(),
       ),
       GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
+      ShellRoute(builder: (context, state, child) => _OurCityWideShell(path: state.uri.path, child: child), routes: [
       GoRoute(
         path: '/tables',
         builder: (context, state) => const WaiterTablesScreen(),
@@ -111,6 +113,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(path: '/cart', builder: (context, state) => const CartScreen()),
       GoRoute(path: '/room-timer-demo', builder: (context, state) => const RoomTimerDemoScreen()),
+      ]),
       GoRoute(
         path: '/unsupported',
         builder: (context, state) => UnsupportedRoleScreen(
@@ -187,5 +190,42 @@ class UnsupportedRoleScreen extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+class _OurCityWideShell extends ConsumerWidget {
+  const _OurCityWideShell({required this.path, required this.child});
+  final String path;
+  final Widget child;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!usesWideRestaurantLayout(context, windowsMinWidth: 680)) return child;
+    final permissions = ref.watch(authControllerProvider).asData?.value.bootstrap?.permissions;
+    return Scaffold(body: Row(children: [
+      Material(color: const Color(0xFF173A5E), child: SizedBox(width: 116, child: SafeArea(child: Column(children: [
+        const SizedBox(height: 12),
+        const Image(image: AssetImage('assets/images/OurCityLogo.png'), width: 76, height: 76),
+        if (permissions?.waiter == true) ...[
+          _nav(context, '/tables', 'Tables', Icons.table_restaurant_outlined),
+          _nav(context, '/waiter-progress', 'Orders', Icons.receipt_long_outlined),
+        ],
+        if (permissions?.cashier == true) ...[
+          _nav(context, '/cashier', 'Cashier', Icons.point_of_sale),
+          _nav(context, '/cashier/credits', 'Credit', Icons.account_balance_wallet_outlined),
+        ],
+        _nav(context, '/settings', 'Settings', Icons.settings_outlined),
+      ])))),
+      Expanded(child: child),
+    ]));
+  }
+  Widget _nav(BuildContext context, String route, String label, IconData icon) {
+    final active = path == route || (route == '/tables' && (path.startsWith('/menu/') || path == '/cart'));
+    return Padding(padding: const EdgeInsets.all(5), child: Material(
+      color: active ? const Color(0xFF205D91) : Colors.transparent,
+      borderRadius: BorderRadius.circular(8),
+      child: InkWell(onTap: () => context.go(route), child: Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Column(children: [
+        Icon(icon, color: Colors.white), const SizedBox(height: 4), Text(label, style: const TextStyle(color: Colors.white, fontSize: 12)),
+      ]))),
+    ));
   }
 }

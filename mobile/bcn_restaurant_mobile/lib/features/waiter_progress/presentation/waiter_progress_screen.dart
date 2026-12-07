@@ -1,3 +1,4 @@
+import '../../../core/layout/adaptive_orientation.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -21,6 +22,7 @@ class WaiterProgressScreen extends ConsumerStatefulWidget {
 
 class _WaiterProgressScreenState extends ConsumerState<WaiterProgressScreen> {
   String _searchQuery = '';
+  String? _selectedOrder;
   String? _busyRow;
   Timer? _autoRefreshTimer;
 
@@ -93,6 +95,33 @@ class _WaiterProgressScreenState extends ConsumerState<WaiterProgressScreen> {
                       ),
                     )
                     .toList();
+                if (usesWideRestaurantLayout(context) && filteredOrders.isNotEmpty) {
+                  final selected = filteredOrders.firstWhere(
+                    (item) => item.name == _selectedOrder, orElse: () => filteredOrders.first);
+                  return Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      Expanded(flex: 4, child: Card(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        Padding(padding: const EdgeInsets.all(14), child: Text('Orders (${filteredOrders.length})', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
+                        const Divider(height: 1),
+                        Expanded(child: ListView.builder(itemCount: filteredOrders.length, itemBuilder: (context, index) {
+                          final item = filteredOrders[index];
+                          return ListTile(
+                            selected: item.name == selected.name,
+                            selectedTileColor: const Color(0xFFE3EFFC),
+                            leading: const Icon(Icons.receipt_long_outlined),
+                            title: Text(item.customer, maxLines: 1, overflow: TextOverflow.ellipsis),
+                            subtitle: Text(item.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                            
+                            onTap: () => setState(() => _selectedOrder = item.name),
+                          );
+                        })),
+                      ]))),
+                      const SizedBox(width: 12),
+                      Expanded(flex: 6, child: SingleChildScrollView(child: _ProgressCard(key: ValueKey(selected.name), desktopDetails: true, order: selected, busyRow: _busyRow, onCancel: _cancelItem))),
+                    ]),
+                  );
+                }
                 return RefreshIndicator(
                   onRefresh: () => ref.refresh(waiterProgressProvider.future),
                   child: data.orders.isEmpty
@@ -280,11 +309,14 @@ class _WaiterProgressScreenState extends ConsumerState<WaiterProgressScreen> {
 
 class _ProgressCard extends StatefulWidget {
   const _ProgressCard({
+    super.key,
+    this.desktopDetails = false,
     required this.order,
     required this.busyRow,
     required this.onCancel,
   });
 
+  final bool desktopDetails;
   final WaiterProgressOrder order;
   final String? busyRow;
   final Future<void> Function(WaiterProgressItem item) onCancel;
@@ -294,7 +326,7 @@ class _ProgressCard extends StatefulWidget {
 }
 
 class _ProgressCardState extends State<_ProgressCard> {
-  bool _expanded = false;
+  late bool _expanded = widget.desktopDetails;
   bool _cancelMode = false;
 
   @override

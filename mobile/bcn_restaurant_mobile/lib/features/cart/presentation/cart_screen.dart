@@ -1,3 +1,4 @@
+import '../../../core/layout/adaptive_orientation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -15,7 +16,9 @@ final ordersRepositoryProvider = Provider<OrdersRepository>(
 );
 
 class CartScreen extends ConsumerStatefulWidget {
-  const CartScreen({super.key});
+  const CartScreen({super.key, this.embedded = false});
+
+  final bool embedded;
 
   @override
   ConsumerState<CartScreen> createState() => _CartScreenState();
@@ -70,6 +73,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
   @override
   Widget build(BuildContext context) {
     final cart = ref.watch(cartProvider);
+    if (widget.embedded) return _buildEmbeddedCart(cart);
 
     return Scaffold(
       appBar: AppBar(
@@ -172,6 +176,90 @@ class _CartScreenState extends ConsumerState<CartScreen> {
             ),
     );
   }
+  Widget _buildEmbeddedCart(CartState cart) {
+    final controller = ref.read(cartProvider.notifier);
+    final tablet = usesWideRestaurantLayout(context) &&
+        Theme.of(context).platform == TargetPlatform.android;
+    final footer = Padding(
+            padding: const EdgeInsets.all(10),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              TextFormField(
+                key: ValueKey(cart.clientOrderId),
+                initialValue: cart.remarks,
+                enabled: !submitting,
+                decoration: const InputDecoration(hintText: 'Order Note (Optional)', isDense: true, prefixIcon: Icon(Icons.edit_note)),
+                onChanged: controller.setRemarks,
+              ),
+              const SizedBox(height: 8),
+              _TotalPanel(cart: cart),
+              const SizedBox(height: 8),
+              FilledButton.icon(
+                style: FilledButton.styleFrom(backgroundColor: const Color(0xFF15803D)),
+                onPressed: submitting || cart.lines.isEmpty ? null : _placeOrder,
+                icon: const Icon(Icons.check),
+                label: Text(submitting ? 'Placing Order...' : 'Place Order'),
+              ),
+            ]),
+          );
+    return Material(
+      color: Colors.white,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: 8),
+          Expanded(
+            child: cart.lines.isEmpty ? const _EmptyCart() : ListView.separated(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              itemCount: cart.lines.length,
+              separatorBuilder: (context, index) => const Divider(height: 12),
+              itemBuilder: (context, index) {
+                final line = cart.lines[index];
+                final image = AppConfig.resolveAssetUrl(line.item.image);
+                return Column(
+                  key: ValueKey('${line.item.itemCode}-${line.item.uom}-${line.foc}-${line.parcel}'),
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      SizedBox(width: 36, height: 42, child: image.hasScheme ? Image.network(image.toString(), fit: BoxFit.contain, errorBuilder: (_, _, _) => const Icon(Icons.restaurant_menu)) : const Icon(Icons.restaurant_menu)),
+                      const SizedBox(width: 6),
+                      Expanded(child: Text(line.item.itemName, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700))),
+                      const SizedBox(width: 4),
+                      Text(formatAmount(line.amount), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF1E5E96))),
+                    ]),
+                    Row(children: [
+                      IconButton(visualDensity: VisualDensity.compact, tooltip: 'Decrease', onPressed: submitting ? null : () => controller.decrement(line.item.itemCode, uom: line.item.uom, foc: line.foc, parcel: line.parcel), icon: const Icon(Icons.remove_circle_outline, size: 20, color: Color(0xFFC62828))),
+                      Text(formatQuantity(line.qty), style: const TextStyle(fontWeight: FontWeight.w700)),
+                      IconButton(visualDensity: VisualDensity.compact, tooltip: 'Increase', onPressed: submitting ? null : () => controller.add(line.item, foc: line.foc, parcel: line.parcel), icon: const Icon(Icons.add_circle, size: 20, color: Color(0xFF15803D))),
+                      Expanded(child: Text([line.item.uom, if (line.foc) 'FOC', if (line.parcel) 'Parcel'].join(' · '), style: const TextStyle(fontSize: 11), overflow: TextOverflow.ellipsis)),
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        tooltip: 'Remove item (all quantities)',
+                        onPressed: submitting ? null : () => controller.removeLine(line),
+                        icon: const Icon(Icons.delete_outline, size: 20, color: Color(0xFFC62828)),
+                      ),
+                    ]),
+                    TextFormField(
+                      initialValue: line.kitchenNote,
+                      enabled: !submitting,
+                      style: const TextStyle(fontSize: 12),
+                      decoration: const InputDecoration(hintText: 'Kitchen note', isDense: true, contentPadding: EdgeInsets.all(8)),
+                      onChanged: (value) => controller.setKitchenNote(line.item.itemCode, value, uom: line.item.uom, foc: line.foc, parcel: line.parcel),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+          const Divider(height: 1),
+          if (tablet)
+            Flexible(child: SingleChildScrollView(child: footer))
+          else
+            footer,
+        ],
+      ),
+    );
+  }
+
 }
 
 class _CartLineCard extends ConsumerWidget {

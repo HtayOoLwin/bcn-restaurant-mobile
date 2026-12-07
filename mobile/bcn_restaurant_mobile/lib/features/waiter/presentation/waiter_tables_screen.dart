@@ -1,3 +1,4 @@
+import '../../../core/layout/adaptive_orientation.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -252,9 +253,8 @@ class _WaiterTablesScreenState extends ConsumerState<WaiterTablesScreen>
                             ref.refresh(tablesProvider(customerGroup).future),
                         child: LayoutBuilder(
                           builder: (context, constraints) {
-                            final columns = waiterTableColumnCount(
-                              constraints.maxWidth,
-                            );
+                            final wide = usesWideRestaurantLayout(context, windowsMinWidth: 680);
+                            final columns = wide ? (constraints.maxWidth / 145).floor().clamp(3, 10).toInt() : waiterTableColumnCount(constraints.maxWidth);
 
                             return GridView.builder(
                               physics: const AlwaysScrollableScrollPhysics(),
@@ -262,6 +262,7 @@ class _WaiterTablesScreenState extends ConsumerState<WaiterTablesScreen>
                               gridDelegate:
                                   SliverGridDelegateWithFixedCrossAxisCount(
                                     crossAxisCount: columns,
+                                    mainAxisExtent: wide ? 110 : null,
                                     childAspectRatio: columns == 3
                                         ? 0.88
                                         : columns <= 2

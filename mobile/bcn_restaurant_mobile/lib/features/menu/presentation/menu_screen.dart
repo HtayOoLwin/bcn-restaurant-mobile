@@ -1,3 +1,4 @@
+import '../../../core/layout/adaptive_orientation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -6,6 +7,7 @@ import '../../../core/config/app_config.dart';
 import '../../../core/formatters/amount_format.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../cart/domain/cart_controller.dart';
+import '../../cart/presentation/cart_screen.dart';
 import '../../waiter/presentation/waiter_tables_screen.dart';
 import '../../waiter/domain/table_models.dart';
 import '../data/menu_repository.dart';
@@ -402,6 +404,8 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
     final menu = ref.watch(menuProvider);
     final cart = ref.watch(cartProvider);
     final colorScheme = Theme.of(context).colorScheme;
+    final wide = usesWideRestaurantLayout(context);
+    final inlineCart = wide && MediaQuery.sizeOf(context).width >= 960;
 
     return Scaffold(
       appBar: AppBar(
@@ -488,6 +492,19 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
             return matchesCategory && matchesSearch;
           }).toList();
 
+          if (wide) {
+            return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              SizedBox(width: 160, child: ListView(children: [
+                for (final category in categories) ListTile(title: Text(category), selected: _selectedCategory == category, selectedTileColor: const Color(0xFFE3EFFC), onTap: () => setState(() => _selectedCategory = category)),
+              ])),
+              const VerticalDivider(width: 1),
+              Expanded(child: Column(children: [
+                Padding(padding: const EdgeInsets.all(10), child: TextField(controller: _searchController, decoration: const InputDecoration(hintText: 'Search menu items', prefixIcon: Icon(Icons.search)), onChanged: (value) => setState(() => _searchQuery = value))),
+                Expanded(child: ListView.separated(padding: const EdgeInsets.all(10), itemCount: visibleItems.length, separatorBuilder: (_, _) => const SizedBox(height: 8), itemBuilder: (context, index) => _MenuItemCard(key: ValueKey(visibleItems[index].itemCode), item: visibleItems[index]))),
+              ])),
+              if (inlineCart) ...[const VerticalDivider(width: 1), SizedBox(width: 320, child: CartScreen(key: ValueKey(widget.customer), embedded: true))],
+            ]);
+          }
           return Column(
             children: [
               Container(
@@ -575,7 +592,7 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
           );
         },
       ),
-      bottomNavigationBar: SafeArea(
+      bottomNavigationBar: inlineCart ? null : SafeArea(
         top: false,
         child: Container(
           color: Colors.white,
