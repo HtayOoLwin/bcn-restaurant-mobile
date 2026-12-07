@@ -89,6 +89,7 @@ class _WaiterTablesScreenState extends ConsumerState<WaiterTablesScreen>
         ? customerGroup
         : (response?.customerGroup ?? '');
     final colorScheme = Theme.of(context).colorScheme;
+    final hasSidebar = usesWideRestaurantLayout(context, windowsMinWidth: 680);
 
     return Scaffold(
       appBar: AppBar(
@@ -262,7 +263,7 @@ class _WaiterTablesScreenState extends ConsumerState<WaiterTablesScreen>
                               gridDelegate:
                                   SliverGridDelegateWithFixedCrossAxisCount(
                                     crossAxisCount: columns,
-                                    mainAxisExtent: wide ? 110 : null,
+                                    mainAxisExtent: wide ? 132 + (MediaQuery.textScalerOf(context).scale(14) - 14).clamp(0, 60) * 2 : null,
                                     childAspectRatio: columns == 3
                                         ? 0.88
                                         : columns <= 2
@@ -306,7 +307,7 @@ class _WaiterTablesScreenState extends ConsumerState<WaiterTablesScreen>
           ),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
+      bottomNavigationBar: hasSidebar ? null : NavigationBar(
         height: 66,
         selectedIndex: 0,
         backgroundColor: Colors.white,
@@ -395,7 +396,7 @@ class _TableCard extends StatelessWidget {
             borderRadius: BorderRadius.circular(16),
             border: Border.all(color: borderColor),
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [

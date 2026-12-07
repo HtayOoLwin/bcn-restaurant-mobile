@@ -32,6 +32,7 @@ class MenuScreen extends ConsumerStatefulWidget {
 
 class _MenuScreenState extends ConsumerState<MenuScreen> {
   String _selectedCategory = 'All';
+  bool _desktopList = false;
   String _searchQuery = '';
   final _searchController = TextEditingController();
 
@@ -405,13 +406,14 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
     final cart = ref.watch(cartProvider);
     final colorScheme = Theme.of(context).colorScheme;
     final wide = usesWideRestaurantLayout(context);
+    final tablet = usesCompactTabletLayout(context);
     final inlineCart = wide && MediaQuery.sizeOf(context).width >= 1200;
 
     return Scaffold(
       appBar: AppBar(
-        toolbarHeight: 105,
+        toolbarHeight: wide ? 64 : 105,
         titleSpacing: 0,
-        title: Padding(
+        title: wide ? Text(widget.customer, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)) : Padding(
           padding: const EdgeInsets.only(right: 10),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -469,6 +471,19 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
             ],
           ),
         ),
+        actions: wide ? [
+          Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: FilledButton.icon(
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFF00A99A), foregroundColor: Colors.white, minimumSize: const Size(0, 40), padding: const EdgeInsets.symmetric(horizontal: 10), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+            onPressed: _showTransferTable, icon: const Icon(Icons.swap_horiz, size: 17), label: const Text('Table Transfer', style: TextStyle(fontSize: 12)),
+          )),
+          const SizedBox(width: 8),
+          Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: FilledButton.icon(
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFED9418), foregroundColor: Colors.white, minimumSize: const Size(0, 40), padding: const EdgeInsets.symmetric(horizontal: 10), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+            onPressed: menu.asData == null ? null : () => _selectRoomCharge(menu.asData!.value.items),
+            icon: const Icon(Icons.meeting_room_outlined, size: 17), label: const Text('Room Charges', style: TextStyle(fontSize: 12)),
+          )),
+          const SizedBox(width: 10),
+        ] : null,
       ),
       body: menu.when(
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -493,17 +508,80 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
           }).toList();
 
           if (wide) {
-            return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              SizedBox(width: 160, child: ListView(children: [
-                for (final category in categories) ListTile(title: Text(category), selected: _selectedCategory == category, selectedTileColor: const Color(0xFFE3EFFC), onTap: () => setState(() => _selectedCategory = category)),
-              ])),
-              const VerticalDivider(width: 1),
-              Expanded(child: Column(children: [
-                Padding(padding: const EdgeInsets.all(10), child: TextField(controller: _searchController, decoration: const InputDecoration(hintText: 'Search menu items', prefixIcon: Icon(Icons.search)), onChanged: (value) => setState(() => _searchQuery = value))),
-                Expanded(child: ListView.separated(padding: const EdgeInsets.all(10), itemCount: visibleItems.length, separatorBuilder: (_, _) => const SizedBox(height: 8), itemBuilder: (context, index) => _MenuItemCard(key: ValueKey(visibleItems[index].itemCode), item: visibleItems[index]))),
-              ])),
-              if (inlineCart) ...[const VerticalDivider(width: 1), SizedBox(width: 320, child: CartScreen(key: ValueKey(widget.customer), embedded: true))],
-            ]);
+            return LayoutBuilder(builder: (context, constraints) {
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    width: tablet ? 120 : 146,
+                    child: Material(
+                      color: Colors.white,
+                      child: ListView(
+                        padding: const EdgeInsets.all(8),
+                        children: [
+                          const Padding(padding: EdgeInsets.all(8), child: Text('Categories', style: TextStyle(fontWeight: FontWeight.w800))),
+                          for (final category in categories)
+                            ListTile(
+                              dense: true,
+                              selected: _selectedCategory == category,
+                              selectedTileColor: const Color(0xFF1E5E96),
+                              tileColor: const Color(0xFFF0F4F9),
+                              selectedColor: Colors.white,
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                              title: Text(category, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                              trailing: Text('${response.items.where((item) => category == 'All' || item.itemGroup == category).length}', style: const TextStyle(fontSize: 11)),
+                              onTap: () => setState(() => _selectedCategory = category),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Expanded(child: Column(children: [
+                    Padding(
+                      padding: const EdgeInsets.all(10),
+                      child: Row(
+                        children: [
+                          Expanded(child: TextField(
+                            controller: _searchController,
+                            decoration: const InputDecoration(hintText: 'Search menu items', prefixIcon: Icon(Icons.search), isDense: true),
+                            onChanged: (value) => setState(() => _searchQuery = value),
+                          )),
+                          const SizedBox(width: 6),
+                          IconButton(isSelected: !_desktopList, tooltip: 'Grid view', onPressed: () => setState(() => _desktopList = false), icon: const Icon(Icons.grid_view), selectedIcon: const Icon(Icons.grid_view, color: Color(0xFF1E5E96))),
+                          IconButton(isSelected: _desktopList, tooltip: 'List view', onPressed: () => setState(() => _desktopList = true), icon: const Icon(Icons.view_list_outlined), selectedIcon: const Icon(Icons.view_list, color: Color(0xFF1E5E96))),
+                        ],
+                      ),
+                    ),
+                    Expanded(child: visibleItems.isEmpty
+                      ? const Center(child: Text('No matching items.'))
+                      : LayoutBuilder(builder: (context, grid) {
+                          final columns = ((grid.maxWidth - 12) / 200).floor().clamp(1, 6).toInt();
+                          if (_desktopList) {
+                            return ListView.separated(
+                              padding: const EdgeInsets.all(8),
+                              itemCount: visibleItems.length,
+                              separatorBuilder: (context, index) => const SizedBox(height: 6),
+                              itemBuilder: (context, index) => _MenuItemCard(key: ValueKey(visibleItems[index].itemCode), item: visibleItems[index]),
+                            );
+                          }
+                          return GridView.builder(
+                            padding: const EdgeInsets.all(10),
+                            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: columns, mainAxisExtent: 310 + (MediaQuery.textScalerOf(context).scale(14) - 14).clamp(0, 40) * 3, crossAxisSpacing: 8, mainAxisSpacing: 8),
+                            itemCount: visibleItems.length,
+                            itemBuilder: (context, index) => _MenuItemCard(
+                              key: ValueKey(visibleItems[index].itemCode), item: visibleItems[index], compact: true),
+                          );
+                        })),
+                  ])),
+                  if (inlineCart) ...[
+                    const VerticalDivider(width: 1),
+                    SizedBox(width: tablet ? 280 : 310, child: CartScreen(key: ValueKey(widget.customer), embedded: true)),
+                  ],
+                ],
+              );
+            });
           }
           return Column(
             children: [
@@ -647,7 +725,8 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
 }
 
 class _MenuItemCard extends ConsumerStatefulWidget {
-  const _MenuItemCard({super.key, required this.item});
+  const _MenuItemCard({super.key, required this.item, this.compact = false});
+  final bool compact;
 
   final MenuItemModel item;
 
@@ -711,13 +790,83 @@ class _MenuItemCardState extends ConsumerState<_MenuItemCard> {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFDCE7F1)),
+        borderRadius: BorderRadius.circular(widget.compact ? 12 : 18),
+        border: Border.all(color: widget.compact && quantity > 0 ? const Color(0xFF1E5E96) : const Color(0xFFDCE7F1)),
       ),
-      padding: const EdgeInsets.all(10),
+      padding: EdgeInsets.all(widget.compact ? 8 : 10),
       child: Column(
         children: [
-          Row(
+          if (widget.compact)
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    height: 78,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: ColoredBox(
+                        color: const Color(0xFFF7F9FC),
+                        child: imageUri.hasScheme
+                            ? Image.network(imageUri.toString(), fit: BoxFit.contain,
+                                errorBuilder: (_, _, _) => const Icon(Icons.restaurant_menu, size: 24, color: Color(0xFF5E7D9C)))
+                            : const Icon(Icons.restaurant_menu, size: 24, color: Color(0xFF5E7D9C)),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  SizedBox(
+                    height: 44,
+                    child: Tooltip(message: item.itemName, child: Text(item.itemName, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14, height: 1.3))),
+                  ),
+                  SizedBox(
+                    height: 22,
+                    child: Text('${formatMoney(_foc ? 0 : selected.rate, item.currency)} / ${selected.uom}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF173A5E))),
+                  ),
+                  Container(
+                    height: 44,
+                    margin: const EdgeInsets.only(bottom: 4),
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF0F4F9),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Row(children: [
+                      const Text('UOM', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF315F8E))),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: DropdownButtonHideUnderline(
+                          child: DropdownButton<String>(
+                            isExpanded: true,
+                            isDense: true,
+                            value: selected.uom,
+                            style: const TextStyle(fontSize: 14, color: Color(0xFF173A5E), fontWeight: FontWeight.w600),
+                            items: [
+                              for (final option in options)
+                                DropdownMenuItem(value: option.uom, child: Text(option.uom, overflow: TextOverflow.ellipsis)),
+                            ],
+                            onChanged: hasMultipleUoms ? (value) {
+                              if (value != null) {
+                                setState(() => _selectedUom = value);
+                              }
+                            } : null,
+                          ),
+                        ),
+                      ),
+                    ]),
+                  ),
+                  if (item.itemGroup.trim().toLowerCase() != 'room charges')
+                    Row(children: [
+                      Expanded(child: _compactVariant('FOC', _foc, const Color(0xFFC62828), () => _setVariant(item, foc: !_foc))),
+                      const SizedBox(width: 4),
+                      Expanded(child: _compactVariant('Parcel', _parcel, const Color(0xFF18834B), () => _setVariant(item, parcel: !_parcel))),
+                    ]),
+                  const Spacer(),
+                  _QuantityControl(item: selectedItem, quantity: quantity, foc: _foc, parcel: _parcel, compact: true),
+                ],
+              ),
+            )
+          else Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               ClipRRect(
@@ -822,9 +971,9 @@ class _MenuItemCardState extends ConsumerState<_MenuItemCard> {
                 ),
             ],
           ),
-          if (item.itemGroup.trim().toLowerCase() != 'room charges') ...[
+          if (!widget.compact && item.itemGroup.trim().toLowerCase() != 'room charges') ...[
             const SizedBox(height: 8),
-            Row(children: [
+            Wrap(spacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
               FilterChip(
                 label: Text('FOC', style: TextStyle(
                   color: _foc ? Colors.white : const Color(0xFF3F4853),
@@ -870,8 +1019,25 @@ class _MenuItemCardState extends ConsumerState<_MenuItemCard> {
   }
 }
 
+Widget _compactVariant(String label, bool selected, Color color, VoidCallback onTap) {
+  return Material(
+    color: selected ? color : const Color(0xFFF0F4F9),
+    borderRadius: BorderRadius.circular(6),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(6),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 9),
+        child: Text(label, textAlign: TextAlign.center, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: selected ? Colors.white : const Color(0xFF315F8E))),
+      ),
+    ),
+  );
+}
+
 class _QuantityControl extends ConsumerWidget {
-  const _QuantityControl({required this.item, required this.quantity, required this.foc, required this.parcel});
+  const _QuantityControl({required this.item, required this.quantity, required this.foc, required this.parcel, this.compact = false});
+
+  final bool compact;
 
   final MenuItemModel item;
   final double quantity;
@@ -880,7 +1046,53 @@ class _QuantityControl extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final primary = Theme.of(context).colorScheme.primary;
+    final windows = Theme.of(context).platform == TargetPlatform.windows;
+    final primary = windows ? const Color(0xFF15803D) : Theme.of(context).colorScheme.primary;
+
+    if (compact) {
+      final controller = ref.read(cartProvider.notifier);
+      return SizedBox(
+        height: 44,
+        child: Material(
+          color: quantity > 0 ? const Color(0xFFE3EFFC) : const Color(0xFFF0F4F9),
+          borderRadius: BorderRadius.circular(7),
+          clipBehavior: Clip.antiAlias,
+          child: Row(
+            children: [
+              SizedBox(
+                width: 44,
+                height: 44,
+                child: Material(
+                  color: quantity > 0 ? const Color(0xFFC62828) : const Color(0xFFF4DADA),
+                  child: IconButton(
+                  tooltip: 'Decrease',
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(),
+                  onPressed: quantity <= 0 ? null : () => controller.decrement(item.itemCode, uom: item.uom, foc: foc, parcel: parcel),
+                  icon: Icon(Icons.remove, size: 17, color: quantity > 0 ? Colors.white : const Color(0xFFB77A7A)),
+                ),
+                ),
+              ),
+              Expanded(child: Center(child: Text(formatQuantity(quantity), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Color(0xFF173A5E))))),
+              SizedBox(
+                width: 44,
+                height: 44,
+                child: Material(
+                  color: const Color(0xFF15803D),
+                  child: IconButton(
+                    tooltip: 'Add',
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(),
+                    onPressed: () => controller.add(item, foc: foc, parcel: parcel),
+                    icon: const Icon(Icons.add, color: Colors.white, size: 17),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
 
     if (quantity <= 0) {
       return IconButton.filled(
@@ -900,6 +1112,7 @@ class _QuantityControl extends ConsumerWidget {
         IconButton.filledTonal(
           visualDensity: VisualDensity.compact,
           tooltip: 'Decrease',
+          style: windows ? IconButton.styleFrom(backgroundColor: const Color(0xFFC62828), foregroundColor: Colors.white) : null,
           onPressed: () =>
               ref.read(cartProvider.notifier).decrement(item.itemCode, uom: item.uom, foc: foc, parcel: parcel),
           icon: const Icon(Icons.remove_rounded),

@@ -38,7 +38,9 @@ void main() {
     expect(source, contains("case 'available':"));
   });
 
-  test('orders bottom navigation opens order progress', () {
+  test('orders bottom navigation is hidden when sidebar is visible', () {
+    expect(source, contains('bottomNavigationBar: hasSidebar ? null : NavigationBar('));
+    expect(source, contains('mainAxisExtent: wide ? 132'));
     expect(source, contains("context.push('/waiter-progress')"));
     expect(source, contains("label: 'Orders'"));
   });

@@ -16,6 +16,14 @@ void main() {
     expect(source, contains('_searchController.dispose();'));
   });
 
+  test('wide menu supports grid, list and multi UOM controls', () {
+    expect(source, contains("tooltip: 'Grid view'"));
+    expect(source, contains("tooltip: 'List view'"));
+    expect(source, contains('compact: true'));
+    expect(source, contains('DropdownButton<String>'));
+    expect(source, contains('onChanged: hasMultipleUoms'));
+  });
+
   test('menu search matches item name and code inside selected category', () {
     expect(source, contains('final normalizedQuery = _searchQuery.trim().toLowerCase();'));
     expect(source, contains('item.itemName.toLowerCase().contains(normalizedQuery)'));
