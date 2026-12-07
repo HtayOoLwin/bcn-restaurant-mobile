@@ -263,7 +263,7 @@ class _WaiterTablesScreenState extends ConsumerState<WaiterTablesScreen>
                               gridDelegate:
                                   SliverGridDelegateWithFixedCrossAxisCount(
                                     crossAxisCount: columns,
-                                    mainAxisExtent: wide ? 132 + (MediaQuery.textScalerOf(context).scale(14) - 14).clamp(0, 60) * 2 : null,
+                                    mainAxisExtent: wide ? 132.0 + (MediaQuery.textScalerOf(context).scale(14) - 14).clamp(0, 60).toDouble() * 2 : null,
                                     childAspectRatio: columns == 3
                                         ? 0.88
                                         : columns <= 2

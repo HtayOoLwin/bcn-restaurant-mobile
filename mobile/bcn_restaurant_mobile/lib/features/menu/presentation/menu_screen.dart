@@ -568,7 +568,7 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
                           return GridView.builder(
                             padding: const EdgeInsets.all(10),
                             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: columns, mainAxisExtent: 310 + (MediaQuery.textScalerOf(context).scale(14) - 14).clamp(0, 40) * 3, crossAxisSpacing: 8, mainAxisSpacing: 8),
+                              crossAxisCount: columns, mainAxisExtent: 310.0 + (MediaQuery.textScalerOf(context).scale(14) - 14).clamp(0, 40).toDouble() * 3, crossAxisSpacing: 8, mainAxisSpacing: 8),
                             itemCount: visibleItems.length,
                             itemBuilder: (context, index) => _MenuItemCard(
                               key: ValueKey(visibleItems[index].itemCode), item: visibleItems[index], compact: true),
