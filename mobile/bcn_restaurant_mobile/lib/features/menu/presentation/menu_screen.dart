@@ -513,7 +513,7 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   SizedBox(
-                    width: tablet ? 120 : 146,
+                    width: tablet ? 168 : 210,
                     child: Material(
                       color: Colors.white,
                       child: ListView(
@@ -556,7 +556,7 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
                     Expanded(child: visibleItems.isEmpty
                       ? const Center(child: Text('No matching items.'))
                       : LayoutBuilder(builder: (context, grid) {
-                          final columns = ((grid.maxWidth - 12) / 200).floor().clamp(1, 6).toInt();
+                          final columns = grid.maxWidth >= 456 ? 3 : (grid.maxWidth >= 304 ? 2 : 1);
                           if (_desktopList) {
                             return ListView.separated(
                               padding: const EdgeInsets.all(8),
