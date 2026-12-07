@@ -147,6 +147,7 @@ class _CashierScreenState extends ConsumerState<CashierScreen> {
   Widget build(BuildContext context) {
     final bootstrap = ref.watch(authControllerProvider).asData?.value.bootstrap;
     final billing = ref.watch(cashierBillingProvider);
+    final hasSidebar = usesWideRestaurantLayout(context, windowsMinWidth: 680);
 
     return Scaffold(
       appBar: AppBar(
@@ -156,12 +157,12 @@ class _CashierScreenState extends ConsumerState<CashierScreen> {
               : 'Cashier',
         ),
         actions: [
-          IconButton(
+          if (!hasSidebar) IconButton(
             tooltip: 'Credit Customers',
             onPressed: () => context.push('/cashier/credits'),
             icon: const Icon(Icons.account_balance_wallet_outlined),
           ),
-          IconButton(
+          if (!hasSidebar) IconButton(
             tooltip: 'Reports',
             onPressed: _showReports,
             icon: const Icon(Icons.bar_chart_outlined),
@@ -1574,7 +1575,7 @@ class _BillCardState extends State<_BillCard> {
                       const SizedBox(width: 12),
                     ],
                   ),
-                if (isBilling && !_expanded) ...[
+                if (isBilling) ...[
                   const SizedBox(height: 10),
                   _actionButtons(isBilling),
                 ],
@@ -1650,8 +1651,6 @@ class _BillCardState extends State<_BillCard> {
                     value: formatMoney(bill.grandTotal, bill.currency),
                     emphasize: true,
                   ),
-                  const Divider(height: 24),
-                  _actionButtons(isBilling),
                 ],
               ],
             );
@@ -1662,14 +1661,17 @@ class _BillCardState extends State<_BillCard> {
   }
 
   Widget _actionButtons(bool isBilling) {
-    return Row(
+    return LayoutBuilder(builder: (context, constraints) {
+      final compact = constraints.maxWidth < 400;
+      final padding = EdgeInsets.symmetric(horizontal: compact ? 4 : 12, vertical: 14);
+      return Row(
       children: [
         if (widget.onDraftPrint != null) ...[
           Expanded(child: FilledButton.icon(
-            style: FilledButton.styleFrom(backgroundColor: const Color(0xFF205D91), foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 14)),
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFF205D91), foregroundColor: Colors.white, padding: padding),
             onPressed: widget.draftPrinting ? null : widget.onDraftPrint,
             icon: widget.draftPrinting ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.print),
-            label: Text(widget.draftPrinting ? 'Printing...' : 'Print'),
+            label: FittedBox(fit: BoxFit.scaleDown, child: Text(widget.draftPrinting ? 'Printing...' : 'Print')),
           )),
           const SizedBox(width: 8),
         ],
@@ -1680,11 +1682,11 @@ class _BillCardState extends State<_BillCard> {
               foregroundColor: Colors.white,
               disabledBackgroundColor: _disabledBackground,
               disabledForegroundColor: _disabledForeground,
-              padding: const EdgeInsets.symmetric(vertical: 14),
+              padding: padding,
             ),
             onPressed: isBilling && !widget.draftPrinting ? widget.onPayment : null,
             icon: const Icon(Icons.point_of_sale),
-            label: const Text('Pay'),
+            label: const FittedBox(fit: BoxFit.scaleDown, child: Text('Pay')),
           ),
         ),
         const SizedBox(width: 8),
@@ -1695,15 +1697,16 @@ class _BillCardState extends State<_BillCard> {
               foregroundColor: Colors.white,
               disabledBackgroundColor: _disabledBackground,
               disabledForegroundColor: _disabledForeground,
-              padding: const EdgeInsets.symmetric(vertical: 14),
+              padding: padding,
             ),
             onPressed: isBilling && !widget.draftPrinting ? widget.onCredit : null,
             icon: const Icon(Icons.credit_score),
-            label: const Text('Credit'),
+            label: const FittedBox(fit: BoxFit.scaleDown, child: Text('Credit')),
           ),
         ),
       ],
     );
+    });
   }
 }
 

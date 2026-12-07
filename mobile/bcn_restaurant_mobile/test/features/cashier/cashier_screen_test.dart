@@ -111,6 +111,9 @@ void main() {
       expect(find.text('Bills (1)'), findsOneWidget);
       expect(find.text('Table 01'), findsNWidgets(2));
       expect(find.text('Grand Total'), findsOneWidget);
+      expect(tester.getTopLeft(find.text('Print')).dy, lessThan(tester.getTopLeft(find.text('Grand Total')).dy));
+      expect(find.byTooltip('Credit Customers'), findsNothing);
+      expect(find.byTooltip('Reports'), findsNothing);
       expect(_filledButton(tester, 'Print').onPressed, isNotNull);
       expect(_filledButton(tester, 'Pay').onPressed, isNotNull);
       expect(_filledButton(tester, 'Credit').onPressed, isNotNull);

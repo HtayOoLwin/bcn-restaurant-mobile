@@ -7,6 +7,8 @@ import '../../features/auth/presentation/auth_controller.dart';
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/cart/presentation/cart_screen.dart';
 import '../../features/cashier/presentation/cashier_screen.dart';
+import '../../features/cashier/presentation/cashier_daily_report_screen.dart';
+import '../../features/cashier/presentation/cashier_sales_summary_screen.dart';
 import '../../features/credit/presentation/credit_customers_screen.dart';
 import '../../features/menu/presentation/menu_screen.dart';
 import '../../features/room/presentation/room_timer_demo_screen.dart';
@@ -92,6 +94,22 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/cashier/credits',
         builder: (context, state) => const CreditCustomersScreen(),
+      ),
+      GoRoute(
+        path: '/cashier/reports/daily',
+        builder: (context, state) => Consumer(
+          builder: (context, ref, child) => CashierDailyReportScreen(
+            repository: ref.watch(cashierRepositoryProvider),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/cashier/reports/items',
+        builder: (context, state) => Consumer(
+          builder: (context, ref, child) => CashierSalesSummaryScreen(
+            repository: ref.watch(cashierRepositoryProvider),
+          ),
+        ),
       ),
       GoRoute(
         path: '/printer-settings',
@@ -211,7 +229,15 @@ class _OurCityWideShell extends ConsumerWidget {
         ],
         if (permissions?.cashier == true) ...[
           _nav(context, '/cashier', 'Cashier', Icons.point_of_sale),
-          _nav(context, '/cashier/credits', 'Credit', Icons.account_balance_wallet_outlined),
+          _nav(context, '/cashier/credits', 'Credit Customers', Icons.account_balance_wallet_outlined),
+          const Divider(color: Colors.white24, indent: 10, endIndent: 10),
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 4, horizontal: 8),
+            child: Text('Reports', textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w700)),
+          ),
+          _nav(context, '/cashier/reports/daily', 'Daily Sales Report', Icons.calendar_today_outlined),
+          _nav(context, '/cashier/reports/items', 'Sales Summary by Item', Icons.summarize_outlined),
         ],
         _nav(context, '/settings', 'Settings', Icons.settings_outlined),
       ])))),
@@ -224,7 +250,7 @@ class _OurCityWideShell extends ConsumerWidget {
       color: active ? const Color(0xFF205D91) : Colors.transparent,
       borderRadius: BorderRadius.circular(8),
       child: InkWell(onTap: () => context.go(route), child: Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Column(children: [
-        Icon(icon, color: Colors.white), const SizedBox(height: 4), Text(label, style: const TextStyle(color: Colors.white, fontSize: 12)),
+        Icon(icon, color: Colors.white), const SizedBox(height: 4), Text(label, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 12)),
       ]))),
     ));
   }
