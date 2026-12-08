@@ -56,6 +56,29 @@ class CashierRepository {
     return Map<String, dynamic>.from(data as Map);
   }
 
+  Future<Map<String, dynamic>> printSalesSummaryByItem({
+    required String fromDate,
+    required String toDate,
+    required String requestId,
+    String salesCounter = '',
+    String itemGroup = '',
+    String search = '',
+  }) async {
+    final data = await _apiClient.postMethod(
+      'bcn_print_sales_summary_by_item',
+      data: {
+        'from_date': fromDate,
+        'to_date': toDate,
+        'options': 'All',
+        'sales_counter': salesCounter,
+        'item_group': itemGroup,
+        'search': search,
+        'request_id': requestId,
+      },
+    );
+    return Map<String, dynamic>.from(data as Map);
+  }
+
   /// Freeze check-out and final room charges once, before Pay/Credit dialogs.
   Future<Map<String, dynamic>> startCheckout(String salesOrder) async {
     final data = await _apiClient.postMethod(

@@ -1,4 +1,5 @@
 import '../../../core/layout/adaptive_orientation.dart';
+import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../../../core/formatters/amount_format.dart';
@@ -19,6 +20,9 @@ class _CashierSalesSummaryScreenState extends State<CashierSalesSummaryScreen> {
   String _itemGroup = '';
   String _search = '';
   late Future<Map<String, dynamic>> _report;
+  bool _printing = false;
+  String? _printRequestId;
+  String? _printRequestKey;
 
   @override
   void initState() {
@@ -47,6 +51,69 @@ class _CashierSalesSummaryScreenState extends State<CashierSalesSummaryScreen> {
     });
   }
 
+  Future<void> _printReport() async {
+    if (_printing) return;
+    final from = ReportDateRangeFilter.iso(_dateRange.start);
+    final to = ReportDateRangeFilter.iso(_dateRange.end);
+    final counter = _counter;
+    final group = _itemGroup;
+    final search = _search.trim();
+    final key = [from, to, counter, group, search].map((s) => '${s.length}:$s').join('|');
+    if (_printRequestId != null && _printRequestKey != key) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('A previous print request is unconfirmed. Restore its filters and retry before printing another report.'),
+      ));
+      return;
+    }
+    setState(() => _printing = true);
+    try {
+      final data = await _report;
+      if (!mounted) return;
+      if (data['success'] != true || data['rows'] is! List) {
+        throw StateError('Report data is not available.');
+      }
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Print Sales Summary by Item?'),
+          content: Text('From: $from\nTo: $to\nCounter: ${counter.isEmpty ? 'All' : counter}\nItem Group: ${group.isEmpty ? 'All' : group}\nSearch: ${search.isEmpty ? 'All' : search}\n\nSend current server report to the cashier printer?'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Print')),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+      final id = _printRequestId ?? 'item-summary-${DateTime.now().microsecondsSinceEpoch}-${Random.secure().nextInt(0x7fffffff).toRadixString(16)}';
+      _printRequestId = id;
+      _printRequestKey = key;
+      final result = await widget.repository.printSalesSummaryByItem(
+        fromDate: from, toDate: to, salesCounter: counter,
+        itemGroup: group, search: search, requestId: id,
+      );
+      if (result['success'] != true || result['request_id'] != id ||
+          (result['print_job'] ?? '').toString().isEmpty) {
+        throw StateError('Print job was not confirmed by the server.');
+      }
+      _printRequestId = null;
+      _printRequestKey = null;
+      if (!mounted) return;
+      final status = result['status']?.toString() ?? '';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(status == 'Failed'
+          ? 'Print job ${result['print_job']} failed. Check the printer before reprinting.'
+          : 'Report print job: ${result['print_job']} ($status)'),
+      ));
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('Report print request failed or unconfirmed: $error. Retry the same filters to check the existing request.'),
+      ));
+    } finally {
+      if (mounted) setState(() => _printing = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final desktop = usesWideRestaurantLayout(context);
@@ -54,6 +121,11 @@ class _CashierSalesSummaryScreenState extends State<CashierSalesSummaryScreen> {
     appBar: AppBar(
       title: const Text('Sales Summary by Item'),
       actions: [
+        IconButton(
+          tooltip: 'Print Report',
+          onPressed: _printing ? null : _printReport,
+          icon: _printing ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.print_outlined),
+        ),
         IconButton(
           tooltip: 'Refresh',
           onPressed: () => setState(_load),
