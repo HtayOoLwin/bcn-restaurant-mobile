@@ -263,12 +263,16 @@ else:
         number = float(value or 0)
         return f"{number:,.2f}".rstrip("0").rstrip(".")
 
+    # Display format only; retain ISO dates for database filters.
+    display_from_date = frappe.utils.getdate(from_date).strftime("%d/%m/%Y")
+    display_to_date = frappe.utils.getdate(to_date).strftime("%d/%m/%Y")
+
     parts = [
         "<!doctype html><html><head><meta charset='utf-8'></head><body><div class='receipt'>",
         "<div class='company-name'>" + esc(COMPANY) + "</div>",
         "<table class='info-table'>",
         "<tr><td>Sales Summary by Item</td></tr>",
-        "<tr><td>From: " + esc(from_date) + "</td><td>To: " + esc(to_date) + "</td></tr>",
+        "<tr><td>From: " + esc(display_from_date) + "</td><td>To: " + esc(display_to_date) + "</td></tr>",
         "<tr><td>Counter: " + esc(selected_counter or "All") + "</td></tr>",
         "<tr><td>Item Group: " + esc(selected_group or "All") + "</td></tr>",
         "<tr><td>Search: " + esc(search or "All") + "</td></tr>",
