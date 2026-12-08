@@ -264,8 +264,10 @@ else:
         return f"{number:,.2f}".rstrip("0").rstrip(".")
 
     # Display format only; retain ISO dates for database filters.
-    display_from_date = frappe.utils.getdate(from_date).strftime("%d/%m/%Y")
-    display_to_date = frappe.utils.getdate(to_date).strftime("%d/%m/%Y")
+    from_iso = str(frappe.utils.getdate(from_date))
+    to_iso = str(frappe.utils.getdate(to_date))
+    display_from_date = from_iso[8:10] + "/" + from_iso[5:7] + "/" + from_iso[0:4]
+    display_to_date = to_iso[8:10] + "/" + to_iso[5:7] + "/" + to_iso[0:4]
 
     parts = [
         "<!doctype html><html><head><meta charset='utf-8'></head><body><div class='receipt'>",
