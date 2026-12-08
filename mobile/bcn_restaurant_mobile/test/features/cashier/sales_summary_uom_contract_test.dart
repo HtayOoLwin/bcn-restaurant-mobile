@@ -6,7 +6,7 @@ void main() {
     final source = File('lib/features/cashier/presentation/cashier_sales_summary_screen.dart').readAsStringSync();
     expect(source, contains("'Item Name', 'UOM', 'Rate', 'Qty'"));
     expect(source, contains("row['uom']"));
-    expect(source, contains("Qty / UOM"));
-    expect(source, isNot(contains("Quantity by UOM")));
+    expect(source, contains('Qty / UOM'));
+    expect(source, isNot(contains('Quantity by UOM')));
   });
 }
