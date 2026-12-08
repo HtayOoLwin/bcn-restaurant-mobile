@@ -223,13 +223,14 @@ class _CashierSalesSummaryScreenState extends State<CashierSalesSummaryScreen> {
                   Expanded(child: Card(
                     color: Colors.white, margin: EdgeInsets.zero, clipBehavior: Clip.antiAlias,
                     child: Column(children: [
-                      _desktopRow('Item Name', 'Rate', 'Qty', 'FOC Qty', 'Amount', header: true),
+                      _desktopRow('Item Name', 'UOM', 'Rate', 'Qty', 'FOC Qty', 'Amount', header: true),
                       Expanded(child: rows.isEmpty ? const Center(child: Text('No sales items for these filters.')) : ListView.builder(
                         itemCount: rows.length,
                         itemBuilder: (context, index) {
                           final row = rows[index];
                           return _desktopRow(
                             row['item_name']?.toString() ?? '',
+                            row['uom']?.toString() ?? '',
                             formatAmount(_num(row['rate'])),
                             formatAmount(_num(row['qty'])),
                             formatAmount(_num(row['foc_qty'])),
@@ -238,11 +239,11 @@ class _CashierSalesSummaryScreenState extends State<CashierSalesSummaryScreen> {
                           );
                         },
                       )),
-                      _desktopRow('Total', '', formatAmount(qty), formatAmount(rows.fold<double>(0, (sum, row) => sum + _num(row['foc_qty']))), formatAmount(total), header: true),
+                      _desktopRow('Total', '', '', formatAmount(qty), formatAmount(rows.fold<double>(0, (sum, row) => sum + _num(row['foc_qty']))), formatAmount(total), header: true),
                     ]),
                   )),
                   const SizedBox(height: 6),
-                  const Text('Amount (MMK) · Qty includes FOC; do not add FOC Qty again.', style: TextStyle(fontSize: 12, color: Colors.black54)),
+                  const Text('Amount (MMK) · Qty includes FOC; mixed UOM quantities are not converted.', style: TextStyle(fontSize: 12, color: Colors.black54)),
                 ],
               ),
             );
@@ -332,7 +333,7 @@ class _CashierSalesSummaryScreenState extends State<CashierSalesSummaryScreen> {
                 child: Table(
                   columnWidths: const {
                     0: FlexColumnWidth(5),
-                    1: FixedColumnWidth(54),
+                    1: FlexColumnWidth(2),
                     2: FlexColumnWidth(3),
                   },
                   defaultVerticalAlignment: TableCellVerticalAlignment.middle,
@@ -358,7 +359,7 @@ class _CashierSalesSummaryScreenState extends State<CashierSalesSummaryScreen> {
                         ),
                         Padding(
                           padding: EdgeInsets.symmetric(horizontal: 4, vertical: 13),
-                          child: Text('Qty',
+                          child: Text('Qty / UOM',
                             textAlign: TextAlign.right,
                             style: TextStyle(
                               fontWeight: FontWeight.bold,
@@ -405,9 +406,14 @@ class _CashierSalesSummaryScreenState extends State<CashierSalesSummaryScreen> {
                           ),
                           Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
-                            child: Text(
-                              formatAmount(_num(row['qty'])),
-                              textAlign: TextAlign.right,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Text(formatAmount(_num(row['qty'])), textAlign: TextAlign.right),
+                                if ((row['uom'] ?? '').toString().isNotEmpty)
+                                  Text(row['uom'].toString(), textAlign: TextAlign.right,
+                                    style: const TextStyle(fontSize: 11)),
+                              ],
                             ),
                           ),
                           Padding(
@@ -447,7 +453,7 @@ class _CashierSalesSummaryScreenState extends State<CashierSalesSummaryScreen> {
                 ),
               ),
             const SizedBox(height: 8),
-            const Text('Amount (MMK) · Qty includes FOC; do not add FOC Qty again.',
+            const Text('Amount (MMK) · Qty includes FOC; mixed UOM quantities are not converted.',
               style: TextStyle(fontSize: 12, color: Colors.black54)),
           ]);
         },
@@ -468,7 +474,7 @@ class _CashierSalesSummaryScreenState extends State<CashierSalesSummaryScreen> {
     );
   }
 
-  Widget _desktopRow(String name, String rate, String qty, String foc, String amount, {bool header = false, bool alternate = false}) {
+  Widget _desktopRow(String name, String uom, String rate, String qty, String foc, String amount, {bool header = false, bool alternate = false}) {
     final style = TextStyle(fontSize: 12, color: header ? Colors.white : const Color(0xFF173A5E), fontWeight: header ? FontWeight.w700 : FontWeight.w500);
     Widget cell(String value, int flex, {bool numeric = true}) => Expanded(
       flex: flex,
@@ -478,7 +484,7 @@ class _CashierSalesSummaryScreenState extends State<CashierSalesSummaryScreen> {
     return Container(
       color: header ? const Color(0xFF205F91) : alternate ? const Color(0xFFF4F7FB) : Colors.white,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
-      child: Row(children: [cell(name, 5, numeric: false), cell(rate, 2), cell(qty, 1), cell(foc, 1), cell(amount, 2)]),
+      child: Row(children: [cell(name, 5, numeric: false), cell(uom, 2, numeric: false), cell(rate, 2), cell(qty, 1), cell(foc, 1), cell(amount, 2)]),
     );
   }
 }

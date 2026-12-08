@@ -2,7 +2,7 @@
 # POST only by client. Queue a report on the existing Android Printer Worker.
 # Script Type: API | Allow Guest: No
 # Company: Doh Myoh Taw BBQ & Restaurant
-# Summary grouping: Item Code + Item Group + Selling Rate, selected date
+# Summary grouping: Item Code + Item Group + UOM + Selling Rate, selected date
 # Mobile filters: date, Sales Counter, Item Group; options defaults to All.
 #
 # Qty includes FOC. FOC Qty is a subset, not added to Qty again.
@@ -96,7 +96,7 @@ for start in range(0, len(invoice_names), 200):
     batch = invoice_names[start:start + 200]
     fields = [
         "name", "parent", "item_code", "item_name",
-        "item_group", "qty", "rate", "amount", "so_detail"
+        "item_group", "uom", "qty", "rate", "amount", "so_detail"
     ]
     for field in si_foc_fields:
         if field not in fields:
@@ -182,12 +182,14 @@ for item in invoice_items:
     code = item.item_code or ""
     group = item.item_group or ""
     rate = frappe.utils.flt(item.rate, 2)
-    key = (code, group, rate)
+    uom = str(item.uom or "").strip()
+    key = (code, group, uom, rate)
     if key not in summary:
         summary[key] = {
             "item_code": code,
             "item_name": item.item_name or code,
             "item_group": group,
+            "uom": uom,
             "rate": rate,
             "qty": 0.0,
             "foc_qty": 0.0,
@@ -276,13 +278,14 @@ else:
         label = esc(row["item_name"]) + " @" + fmt(row["rate"])
         if row["foc_qty"]:
             label += " | FOC: " + fmt(row["foc_qty"])
-        parts.append("<tr><td>" + fmt(row["qty"]) + "</td><td>" + label + "</td><td>" + fmt(row["amount"]) + "</td></tr>")
+        qty_uom = fmt(row["qty"]) + (" " + esc(row["uom"]) if row["uom"] else "")
+        parts.append("<tr><td>" + qty_uom + "</td><td>" + label + "</td><td>" + fmt(row["amount"]) + "</td></tr>")
     parts.extend([
         "</tbody></table><table class='summary-table'>",
         "<tr><td>Total Qty</td><td>" + fmt(total_qty) + "</td></tr>",
         "<tr><td>FOC Qty</td><td>" + fmt(total_foc_qty) + "</td></tr>",
         "<tr class='net-total-row'><td>Total MMK</td><td>" + fmt(total_amount) + "</td></tr>",
-        "</table><div class='company-description'>Qty includes FOC. Item amounts before invoice-level reconciliation.</div>",
+        "</table><div class='company-description'>Qty includes FOC; mixed UOM totals are not converted. Item amounts before invoice-level reconciliation.</div>",
         "</div></body></html>"
     ])
     job = frappe.new_doc("BCN Print Job")
