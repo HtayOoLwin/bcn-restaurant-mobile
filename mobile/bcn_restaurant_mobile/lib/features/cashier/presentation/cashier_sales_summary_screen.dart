@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/formatters/amount_format.dart';
 import '../data/cashier_repository.dart';
+import 'report_date_range_filter.dart';
 
 class CashierSalesSummaryScreen extends StatefulWidget {
   const CashierSalesSummaryScreen({super.key, required this.repository});
@@ -13,7 +14,7 @@ class CashierSalesSummaryScreen extends StatefulWidget {
 }
 
 class _CashierSalesSummaryScreenState extends State<CashierSalesSummaryScreen> {
-  DateTime _selectedDate = DateTime.now();
+  DateTimeRange _dateRange = ReportDateRangeFilter.today();
   String _counter = '';
   String _itemGroup = '';
   String _search = '';
@@ -25,33 +26,21 @@ class _CashierSalesSummaryScreenState extends State<CashierSalesSummaryScreen> {
     _load();
   }
 
-  String _iso(DateTime d) =>
-      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
-
-  String _display(DateTime d) =>
-      '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
-
   double _num(dynamic n) =>
       n is num ? n.toDouble() : double.tryParse(n.toString()) ?? 0;
 
   void _load() {
     _report = widget.repository.getSalesSummaryByItem(
-      date: _iso(_selectedDate),
+      date: ReportDateRangeFilter.iso(_dateRange.start),
+      toDate: ReportDateRangeFilter.iso(_dateRange.end),
       salesCounter: _counter,
       itemGroup: _itemGroup,
     );
   }
 
-  Future<void> _pickDate() async {
-    final chosen = await showDatePicker(
-      context: context,
-      initialDate: _selectedDate,
-      firstDate: DateTime(2020),
-      lastDate: DateTime(2100),
-    );
-    if (chosen == null || !mounted) return;
+  void _changeRange(DateTimeRange range) {
     setState(() {
-      _selectedDate = chosen;
+      _dateRange = range;
       _counter = '';
       _itemGroup = '';
       _load();
@@ -73,26 +62,10 @@ class _CashierSalesSummaryScreenState extends State<CashierSalesSummaryScreen> {
       ],
     ),
     body: Column(children: [
-      if (!desktop) Card(
-        margin: const EdgeInsets.all(12),
-        color: const Color(0xFF205F91),
-        child: InkWell(
-          onTap: _pickDate,
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(children: [
-              const Icon(Icons.calendar_month, color: Colors.white),
-              const SizedBox(width: 12),
-              Expanded(child: Text(_display(_selectedDate),
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 16,
-                ))),
-              const Icon(Icons.arrow_drop_down, color: Colors.white),
-            ]),
-          ),
-        ),
+      ReportDateRangeFilter(
+        range: _dateRange,
+        onChanged: _changeRange,
+        onRefresh: () => setState(_load),
       ),
       Expanded(child: FutureBuilder<Map<String, dynamic>>(
         future: _report,
@@ -137,32 +110,6 @@ class _CashierSalesSummaryScreenState extends State<CashierSalesSummaryScreen> {
                         spacing: 10, runSpacing: 8,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          SizedBox(
-                            width: 170,
-                            child: Semantics(
-                              button: true,
-                              label: 'Report date',
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(14),
-                                onTap: _pickDate,
-                                child: InputDecorator(
-                                  decoration: const InputDecoration(
-                                    labelText: 'Report Date',
-                                    isDense: true,
-                                    contentPadding: EdgeInsets.all(10),
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      const Icon(Icons.calendar_today_outlined, size: 18, color: Color(0xFF315F8E)),
-                                      const SizedBox(width: 8),
-                                      Expanded(child: Text(_display(_selectedDate), maxLines: 1, overflow: TextOverflow.ellipsis)),
-                                      const Icon(Icons.arrow_drop_down),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
                           SizedBox(width: 170, child: DropdownButtonFormField<String>(
                             key: ValueKey('desktop-counter-$_counter'),
                             initialValue: counters.contains(_counter) ? _counter : '',

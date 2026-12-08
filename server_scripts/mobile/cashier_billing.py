@@ -480,15 +480,20 @@ if action == "Customers":
     }
 
 elif action == "DailyReport":
-    report_date = (frappe.form_dict.get("date") or "").strip()
-    if not report_date or len(report_date) != 10:
-        frappe.throw("date is required in YYYY-MM-DD format")
-    try:
-        parsed_date = frappe.utils.getdate(report_date)
-    except Exception:
-        frappe.throw("Invalid report date")
-    if str(parsed_date) != report_date:
-        frappe.throw("Invalid report date")
+    # Legacy single-date clients remain supported.
+    report_date = (frappe.form_dict.get("from_date") or frappe.form_dict.get("date") or frappe.utils.today()).strip()
+    to_date = (frappe.form_dict.get("to_date") or report_date).strip()
+    for date_value in (report_date, to_date):
+        if len(date_value) != 10:
+            frappe.throw("Report dates must be in YYYY-MM-DD format")
+        try:
+            parsed_date = frappe.utils.getdate(date_value)
+        except Exception:
+            frappe.throw("Invalid report date")
+        if str(parsed_date) != date_value:
+            frappe.throw("Invalid report date")
+    if frappe.utils.getdate(report_date) > frappe.utils.getdate(to_date):
+        frappe.throw("From Date must be before or equal to To Date")
 
     # Page through all invoices rather than silently truncating daily totals.
     invoice_rows = []
@@ -500,14 +505,14 @@ elif action == "DailyReport":
             filters={
                 "company": COMPANY,
                 "docstatus": 1,
-                "posting_date": report_date,
+                "posting_date": ["between", [report_date, to_date]],
                 "is_return": 0,
             },
             fields=[
-                "name", "customer_name", "customer", "posting_time",
+                "name", "customer_name", "customer", "posting_date", "posting_time",
                 "grand_total", "outstanding_amount", "currency"
             ],
-            order_by="posting_time asc, name asc",
+            order_by="posting_date asc, posting_time asc, name asc",
             start=page_start,
             page_length=page_size,
         )
@@ -601,6 +606,7 @@ elif action == "DailyReport":
             "name": row.name,
             "sales_order": linked_sales_order,
             "customer": row.customer_name or row.customer,
+            "posting_date": str(row.posting_date or ""),
             "time": str(row.posting_time or ""),
             "grand_total": grand,
             "outstanding": outstanding,
@@ -613,6 +619,8 @@ elif action == "DailyReport":
         })
     frappe.response["message"] = {
         "date": report_date,
+        "from_date": report_date,
+        "to_date": to_date,
         "currency": CURRENCY,
         "invoice_count": len(invoices),
         "total_sales": total_sales,

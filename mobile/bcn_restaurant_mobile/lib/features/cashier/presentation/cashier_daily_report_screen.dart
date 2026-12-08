@@ -9,6 +9,7 @@ import '../../printing/domain/cashier_bill_print_result.dart';
 
 import '../../../core/formatters/amount_format.dart';
 import '../data/cashier_repository.dart';
+import 'report_date_range_filter.dart';
 
 class CashierDailyReportScreen extends ConsumerStatefulWidget {
   const CashierDailyReportScreen({super.key, required this.repository});
@@ -20,7 +21,7 @@ class CashierDailyReportScreen extends ConsumerStatefulWidget {
 }
 
 class _CashierDailyReportScreenState extends ConsumerState<CashierDailyReportScreen> {
-  DateTime _selectedDate = DateTime.now();
+  DateTimeRange _dateRange = ReportDateRangeFilter.today();
   String _invoiceSearch = '';
   late Future<Map<String, dynamic>> _report;
   final Set<String> _printingInvoices = {};
@@ -95,12 +96,6 @@ class _CashierDailyReportScreenState extends ConsumerState<CashierDailyReportScr
     }
   }
 
-  String _dateText(DateTime date) =>
-      '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
-
-  String _displayDate(DateTime date) =>
-      '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
-
   @override
   void initState() {
     super.initState();
@@ -108,19 +103,15 @@ class _CashierDailyReportScreenState extends ConsumerState<CashierDailyReportScr
   }
 
   void _load() {
-    _report = widget.repository.getDailyReport(_dateText(_selectedDate));
+    _report = widget.repository.getDailyReport(
+      ReportDateRangeFilter.iso(_dateRange.start),
+      toDate: ReportDateRangeFilter.iso(_dateRange.end),
+    );
   }
 
-  Future<void> _chooseDate() async {
-    final selected = await showDatePicker(
-      context: context,
-      initialDate: _selectedDate,
-      firstDate: DateTime(2020),
-      lastDate: DateTime(2100),
-    );
-    if (selected == null || !mounted) return;
+  void _changeRange(DateTimeRange range) {
     setState(() {
-      _selectedDate = selected;
+      _dateRange = range;
       _load();
     });
   }
@@ -170,69 +161,10 @@ class _CashierDailyReportScreenState extends ConsumerState<CashierDailyReportScr
       ),
       body: Column(
         children: [
-          if (desktop)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-              child: Row(
-                children: [
-                          SizedBox(
-                            width: 170,
-                            child: Semantics(
-                              button: true,
-                              label: 'Report date',
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(14),
-                                onTap: _chooseDate,
-                                child: InputDecorator(
-                                  decoration: const InputDecoration(
-                                    labelText: 'Report Date',
-                                    isDense: true,
-                                    contentPadding: EdgeInsets.all(10),
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      const Icon(Icons.calendar_today_outlined, size: 18, color: Color(0xFF315F8E)),
-                                      const SizedBox(width: 8),
-                                      Expanded(child: Text(_displayDate(_selectedDate), maxLines: 1, overflow: TextOverflow.ellipsis)),
-                                      const Icon(Icons.arrow_drop_down),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                  const SizedBox(width: 8),
-                  TextButton(onPressed: () => setState(() {
-                    _selectedDate = DateTime.now();
-                    _load();
-                  }), child: const Text('Today')),
-                  const Spacer(),
-                  OutlinedButton.icon(onPressed: () => setState(_load),
-                    icon: const Icon(Icons.refresh, size: 18), label: const Text('Refresh')),
-                ],
-              ),
-            )
-          else Container(
-            margin: const EdgeInsets.all(10),
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: const Color(0xFF205F91),
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              const SizedBox(height: 12),
-              Material(color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
-                child: InkWell(onTap: _chooseDate,
-                  child: Padding(padding: const EdgeInsets.all(13),
-                    child: Row(children: [
-                      const Icon(Icons.calendar_today_outlined),
-                      const SizedBox(width: 10),
-                      Expanded(child: Text(_displayDate(_selectedDate))),
-                      const Icon(Icons.keyboard_arrow_down),
-                    ]))),
-              ),
-            ]),
+          ReportDateRangeFilter(
+            range: _dateRange,
+            onChanged: _changeRange,
+            onRefresh: () => setState(_load),
           ),
           Expanded(
             child: FutureBuilder<Map<String, dynamic>>(
@@ -352,7 +284,7 @@ class _CashierDailyReportScreenState extends ConsumerState<CashierDailyReportScr
                     if (invoices.isEmpty)
                       const Padding(
                         padding: EdgeInsets.all(20),
-                        child: Text('No submitted Sales Invoices for this date.'),
+                        child: Text('No submitted Sales Invoices for this date range.'),
                       ),
                     for (final raw in visibleInvoices)
                       if (raw is Map)

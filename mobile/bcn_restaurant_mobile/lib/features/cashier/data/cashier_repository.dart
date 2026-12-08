@@ -24,16 +24,22 @@ class CashierRepository {
     return rows.map((row) => Map<String, dynamic>.from(row as Map)).toList();
   }
 
-  Future<Map<String, dynamic>> getDailyReport(String date) async {
+  Future<Map<String, dynamic>> getDailyReport(String date, {String? toDate}) async {
     final data = await _apiClient.getMethod(
       'bcn_cashier_billing',
-      queryParameters: {'action': 'DailyReport', 'date': date},
+      queryParameters: {
+        'action': 'DailyReport',
+        'date': date,
+        'from_date': date,
+        'to_date': toDate ?? date,
+      },
     );
     return Map<String, dynamic>.from(data as Map);
   }
 
   Future<Map<String, dynamic>> getSalesSummaryByItem({
     required String date,
+    String? toDate,
     String salesCounter = '',
     String itemGroup = '',
   }) async {
@@ -41,7 +47,7 @@ class CashierRepository {
       'bcn_mobile_sales_summary_by_item',
       queryParameters: {
         'from_date': date,
-        'to_date': date,
+        'to_date': toDate ?? date,
         'options': 'All',
         if (salesCounter.isNotEmpty) 'sales_counter': salesCounter,
         if (itemGroup.isNotEmpty) 'item_group': itemGroup,
