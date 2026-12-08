@@ -55,6 +55,8 @@ class _CashierSalesSummaryScreenState extends State<CashierSalesSummaryScreen> {
     if (_printing) return;
     final from = ReportDateRangeFilter.iso(_dateRange.start);
     final to = ReportDateRangeFilter.iso(_dateRange.end);
+    final displayFrom = '${from.substring(8, 10)}/${from.substring(5, 7)}/${from.substring(0, 4)}';
+    final displayTo = '${to.substring(8, 10)}/${to.substring(5, 7)}/${to.substring(0, 4)}';
     final counter = _counter;
     final group = _itemGroup;
     final search = _search.trim();
@@ -76,7 +78,7 @@ class _CashierSalesSummaryScreenState extends State<CashierSalesSummaryScreen> {
         context: context,
         builder: (ctx) => AlertDialog(
           title: const Text('Print Sales Summary by Item?'),
-          content: Text('From: $from\nTo: $to\nCounter: ${counter.isEmpty ? 'All' : counter}\nItem Group: ${group.isEmpty ? 'All' : group}\nSearch: ${search.isEmpty ? 'All' : search}\n\nSend current server report to the cashier printer?'),
+          content: Text('From: $displayFrom\nTo: $displayTo\nCounter: ${counter.isEmpty ? 'All' : counter}\nItem Group: ${group.isEmpty ? 'All' : group}\nSearch: ${search.isEmpty ? 'All' : search}\n\nSend current server report to the cashier printer?'),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
             FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Print')),
