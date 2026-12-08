@@ -258,7 +258,8 @@ else:
         return str(value or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;").replace("'", "&#39;")
 
     def fmt(value):
-        return "{:,.2f}".format(float(value or 0)).rstrip("0").rstrip(".")
+        number = float(value or 0)
+        return f"{number:,.2f}".rstrip("0").rstrip(".")
 
     parts = [
         "<!doctype html><html><head><meta charset='utf-8'></head><body><div class='receipt'>",
